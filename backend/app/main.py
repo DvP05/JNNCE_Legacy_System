@@ -4,6 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.db import get_session
+from app.pathway.routes import router as pathway_router
 
 
 def create_app() -> FastAPI:
@@ -19,6 +20,8 @@ def create_app() -> FastAPI:
     def health(session: Session = Depends(get_session)) -> dict[str, str]:
         session.execute(text("SELECT 1"))
         return {"status": "ok", "db": "ok"}
+
+    app.include_router(pathway_router)
 
     return app
 
