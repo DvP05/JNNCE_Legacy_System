@@ -3,7 +3,7 @@ export function ShareBar({ people, share }: { people: number; share: number }) {
   return (
     <div className="min-w-0">
       <span className="text-sm text-muted-foreground">
-        {`${people} people · ${pct}%`}
+        {`${people} ${people === 1 ? "person" : "people"} · ${pct}%`}
       </span>
       <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-muted">
         <div

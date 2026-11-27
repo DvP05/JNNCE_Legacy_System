@@ -169,7 +169,7 @@ def seed_demo(session: Session, branch_code: str = "CSE", n_people: int = 120, s
             start = _sem_start(batch, sem) + timedelta(days=rng.randint(60, 100))
             # entity_id is NOT NULL: use the company (never the role, which would leak the outcome)
             company = ent(K.company, name, seg)
-            event(person, EventKind.internship, company, semester=sem, title=f"{role} intern",
+            event(person, EventKind.internship, company, semester=sem, title=f"Internship at {name}",
                   org_entity_id=company.id, start_date=start,
                   end_date=start + timedelta(days=60))
 

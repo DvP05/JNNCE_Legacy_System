@@ -52,3 +52,9 @@ def test_twins_too_many_items_422(client, seeded):
 
 def test_twins_k_out_of_range_422(client, seeded):
     assert client.post("/api/twins", json={**BODY, "k": 4}).status_code == 422
+
+
+def test_twins_item_over_100_chars_422(client, seeded):
+    r = client.post("/api/twins", json={**BODY, "items": ["x" * 101]})
+    assert r.status_code == 422
+    assert client.post("/api/twins", json={**BODY, "items": ["x" * 100]}).status_code == 200

@@ -59,6 +59,7 @@ def _resolve_items(session: Session, items: list[str]):
     matched: list[str] = []
     unknown: list[str] = []
     seen: set[str] = set()
+    seen_unknown: set[str] = set()
     for raw in items:
         try:
             key = normalize_key(raw)
@@ -76,7 +77,8 @@ def _resolve_items(session: Session, items: list[str]):
         if ids:
             s_ids |= ids
             matched.append(raw)
-        else:
+        elif raw not in seen_unknown:
+            seen_unknown.add(raw)
             unknown.append(raw)
     return s_ids, matched, unknown
 
@@ -133,6 +135,7 @@ def path_twins(
     in_scope = (
         Event.semester.is_not(None),
         Event.semester <= q.semester,
+        Event.kind.not_in(OUTCOME_KINDS),  # leak guard: outcomes never enter a snapshot
         Event.person_id.in_(candidates),
     )
     direct = select(Event.person_id, Event.entity_id).where(
@@ -176,9 +179,12 @@ def path_twins(
         names = {
             e.id: e.name for e in session.scalars(select(Entity).where(Entity.id.in_(inter)))
         }
-        shared = [
-            names[e] for e in sorted(inter, key=lambda e: (-weight(e), names[e]))
-        ]
+        # the same name can belong to entities of different kinds: list it once
+        shared = list(
+            dict.fromkeys(
+                names[e] for e in sorted(inter, key=lambda e: (-weight(e), names[e]))
+            )
+        )
         steps = session.execute(
             select(Event.title, Entity.name)
             .outerjoin(Entity, Entity.id == Event.entity_id)

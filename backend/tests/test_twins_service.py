@@ -214,3 +214,31 @@ def test_twins_distribution_counts_aggregate_only(session):
         course(session, person(session, b, f"P{i}", vis=vis), "DBMS", 3)
     res = path_twins(session, q(["DBMS"]))
     assert res.outcome_distribution == {"Software Engineer": settings.k_min}
+
+
+def test_twins_shared_dedupes_same_name_across_kinds(session):
+    b = branch(session)
+    a = person(session, b, "A")
+    course(session, a, "Machine Learning", 4)
+    dom = resolve_entity(session, EntityKind.project_domain, "Machine Learning")
+    session.add(Event(person_id=a.id, kind=EventKind.project, entity_id=dom.id, semester=4))
+    session.flush()
+    res = path_twins(session, q(["Machine Learning"]))
+    assert res.twins[0].shared == ["Machine Learning"]
+
+
+def test_twins_unparseable_unknown_items_deduped(session):
+    b = branch(session)
+    course(session, person(session, b, "A"), "DBMS", 3)
+    res = path_twins(session, q(["!!!", "DBMS", "!!!"]))
+    assert res.unknown_items == ["!!!"]
+
+
+def test_twins_outcome_event_with_semester_not_in_snapshot(session):
+    b = branch(session)
+    p = person(session, b, "Leaky")
+    prog = resolve_entity(session, EntityKind.program, "Zed University MS")
+    session.add(Event(person_id=p.id, kind=EventKind.higher_study, entity_id=prog.id, semester=3))
+    session.flush()
+    res = path_twins(session, q(["Zed University MS"], semester=5))
+    assert res.twins == []

@@ -31,9 +31,9 @@ export function TwinCard({ twin }: { twin: Twin }) {
       <p className="text-sm text-muted-foreground">{`Class of ${twin.batch_year}`}</p>
       {twin.shared.length > 0 && (
         <ul aria-label="Shared items" className="flex flex-wrap gap-2">
-          {twin.shared.map((s) => (
+          {twin.shared.map((s, i) => (
             <li
-              key={s}
+              key={`${i}-${s}`}
               className="break-words rounded-full border px-2 py-0.5 text-xs"
             >
               {s}

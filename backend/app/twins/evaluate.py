@@ -47,6 +47,7 @@ def _snapshot_names(session: Session, person_ids: list[int], semester: int) -> d
         Event.person_id.in_(person_ids),
         Event.semester.is_not(None),
         Event.semester <= semester,
+        Event.kind.not_in(OUTCOME_KINDS),  # leak guard
     )
     direct = select(Event.person_id, Entity.name).join(Entity, Entity.id == Event.entity_id).where(
         *in_scope

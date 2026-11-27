@@ -1,10 +1,12 @@
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
 
 
 class TwinQuery(BaseModel):
     branch_code: str
     semester: int = Field(ge=1, le=8)
-    items: list[str] = Field(max_length=50)
+    items: list[Annotated[str, StringConstraints(max_length=100)]] = Field(max_length=50)
     k: int = Field(default=5, ge=5, le=20)
 
 

@@ -39,7 +39,9 @@ export default async function RolePathwayPage({
         </Link>
         <h1 className="mt-2 break-words text-2xl font-bold">{data.role_name}</h1>
         <p className="mt-1 text-muted-foreground">
-          {`Based on ${data.cohort_size} seniors`}
+          {data.suppressed
+            ? "Based on fewer than 5 seniors"
+            : `Based on ${data.cohort_size} seniors`}
         </p>
         <Link
           href={toggleHref}
