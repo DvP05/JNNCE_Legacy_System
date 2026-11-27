@@ -20,6 +20,45 @@ The goal is to make it easier for students to discover a real roadmap by learnin
 
 ---
 
+## Getting started
+
+Prerequisites: Python 3.12 with [uv](https://docs.astral.sh/uv/), and Node 22+ (tested on Node 24). Run the commands in order.
+
+Note: every Python tool is run as `python -m ...` (for example `uv run python -m alembic`) because the `.exe` shims (`alembic.exe`, `uvicorn.exe`) can be blocked by Windows Application Control. The Docker path (`docker compose up -d db`) is provided but unverified, since Docker needs WSL.
+
+### Backend (`backend/`)
+
+```
+cd backend
+uv sync
+uv run python scripts/dev_db.py start
+uv run python -m alembic upgrade head
+uv run python -m app.seed
+uv run python -m uvicorn app.main:app --port 8000
+```
+
+In another terminal, from `backend/`:
+
+```
+uv run pytest
+uv run python -m app.twins.evaluate --semester 6
+```
+
+### Frontend (`frontend/`)
+
+```
+cd frontend
+npm install
+npm run dev
+npm test
+npx playwright install chromium
+npm run e2e
+```
+
+`npm install` works because `.npmrc` sets `legacy-peer-deps`. `npm run dev` serves on port 3000 and needs the API on port 8000. `npm run e2e` starts the API and web servers itself, but needs the dev database running, migrated and seeded (the `legacy` database, seed 42).
+
+---
+
 ## Problem Statement
 
 Information about engineering career paths is usually scattered across:
