@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.pathway.routes import router as pathway_router
+from app.twins.routes import router as twins_router
 
 
 def create_app() -> FastAPI:
@@ -22,6 +23,7 @@ def create_app() -> FastAPI:
         return {"status": "ok", "db": "ok"}
 
     app.include_router(pathway_router)
+    app.include_router(twins_router)
 
     return app
 
