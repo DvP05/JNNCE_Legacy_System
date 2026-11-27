@@ -79,7 +79,7 @@ FIRST_BATCH, LAST_GRADUATED = 2019, 2025
 
 
 def _sem_start(batch: int, sem: int) -> date:
-    year = batch - 4 + (sem - 1) // 2
+    year = batch - 4 + sem // 2
     return date(year, 8 if sem % 2 else 1, 15)
 
 
@@ -109,7 +109,10 @@ def seed_demo(session: Session, branch_code: str = "CSE", n_people: int = 120, s
         return ev
 
     role_names = list(ROLES)
-    role_weights = [ROLES[r][0] for r in role_names]
+    total_w = sum(ROLES[r][0] for r in role_names)
+    quota = [r for r in role_names for _ in range(round(n_people * ROLES[r][0] / total_w))]
+    quota = (quota + [role_names[0]] * n_people)[:n_people]  # pad/trim rounding drift
+    rng.shuffle(quota)  # exact role proportions, random assignment
     for i in range(n_people):
         batch = FIRST_BATCH + i % 8
         person = Person(branch_id=branch.id, display_name=f"{rng.choice(FIRST)} {rng.choice(LAST)}",
@@ -117,7 +120,7 @@ def seed_demo(session: Session, branch_code: str = "CSE", n_people: int = 120, s
                         visibility=Visibility.public_campus if rng.random() < 0.7 else Visibility.aggregate_only)
         session.add(person)
         session.flush()
-        role = rng.choices(role_names, role_weights)[0]
+        role = quota[i]
         _, pool, skills, domains = ROLES[role]
         role_ent = ent(K.role, role)
         graduated = batch <= LAST_GRADUATED
@@ -157,14 +160,17 @@ def seed_demo(session: Session, branch_code: str = "CSE", n_people: int = 120, s
         is_ppo = outcome == "job" and channel == Channel.ppo
         if is_ppo:
             n_intern = max(n_intern, 1)
-        interns = [rng.choice(COMPANIES[role]) for _ in range(n_intern)]
         if is_ppo:
-            interns[0] = job_company
+            others = [c for c in COMPANIES[role] if c != job_company]
+            interns = [job_company] + rng.sample(others, n_intern - 1)
+        else:
+            interns = rng.sample(COMPANIES[role], n_intern)
         for sem, (name, seg) in zip(rng.sample([6, 7, 8], n_intern), interns):
             start = _sem_start(batch, sem) + timedelta(days=rng.randint(60, 100))
-            # entity_id is NOT NULL for non-other_outcome events: the internship's target role
-            event(person, EventKind.internship, role_ent, semester=sem, title=f"{name} internship",
-                  org_entity_id=ent(K.company, name, seg).id, start_date=start,
+            # entity_id is NOT NULL: use the company (never the role, which would leak the outcome)
+            company = ent(K.company, name, seg)
+            event(person, EventKind.internship, company, semester=sem, title=f"{role} intern",
+                  org_entity_id=company.id, start_date=start,
                   end_date=start + timedelta(days=60))
 
         grad_day = date(batch, 6, 1)

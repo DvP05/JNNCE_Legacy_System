@@ -145,3 +145,38 @@ def test_seed_mix_shapes(session: Session):
     assert len(segs) == 6 and None not in segs
     vis = Counter(p.visibility for p in session.scalars(select(Person)))
     assert 0.2 <= vis["aggregate_only"] / 120 <= 0.4
+
+
+def test_seed_semester_dates_monotonic(session: Session):
+    seed_demo(session)
+    people = {p.id: p for p in session.scalars(select(Person))}
+    by_person: dict[int, list[Event]] = {}
+    for e in session.scalars(
+        select(Event).where(Event.semester.is_not(None), Event.start_date.is_not(None))
+    ):
+        by_person.setdefault(e.person_id, []).append(e)
+    for evs in by_person.values():
+        for a in evs:
+            for b in evs:
+                if a.semester < b.semester:
+                    assert a.start_date < b.start_date
+    sem8 = [
+        e for e in session.scalars(
+            select(Event).where(Event.kind == EventKind.project, Event.semester == 8)
+        )
+    ]
+    assert sem8
+    for e in sem8:
+        assert (e.start_date.year, e.start_date.month) == (people[e.person_id].batch_year, 1)
+
+
+def test_seed_internship_entity_is_not_a_role(session: Session):
+    seed_demo(session)
+    kinds = set(
+        session.scalars(
+            select(Entity.kind)
+            .join(Event, Event.entity_id == Entity.id)
+            .where(Event.kind == EventKind.internship)
+        )
+    )
+    assert kinds == {EntityKind.company}
