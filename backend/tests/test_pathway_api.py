@@ -30,6 +30,12 @@ def test_pathway_endpoint_ok(client, seeded):
     body = r.json()
     assert body["cohort_size"] >= 5
     assert body["courses"]
+    assert set(body["hidden_rows"]) == {
+        "courses", "internships", "skills", "project_domains",
+        "entry_channels", "company_segments", "ppo_companies",
+    }
+    for name in body["hidden_rows"]:
+        assert all(row["people"] >= 5 for row in body[name])
 
 
 def test_pathway_unknown_role_404(client, seeded):
