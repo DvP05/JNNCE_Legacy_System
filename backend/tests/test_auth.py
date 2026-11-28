@@ -170,3 +170,28 @@ def test_settings_accept_comma_separated_env(monkeypatch):
     assert s.allowed_origins == ["http://a.test", "http://b.test"]
     monkeypatch.setenv("ADMIN_EMAILS", '["c@z.com"]')
     assert Settings(_env_file=None).admin_emails == ["c@z.com"]
+
+
+def test_consume_token_atomic_single_success(session):
+    raw = tokens.issue_token(session, "a@example.com")
+    assert tokens.consume_token(session, raw) == "a@example.com"
+    with pytest.raises(tokens.InvalidToken):
+        tokens.consume_token(session, raw)
+
+
+def test_verify_twice_same_new_email_one_account(client, outbox, session, monkeypatch):
+    _login(client, outbox)
+    real = tokens.utcnow
+    monkeypatch.setattr(tokens, "utcnow", lambda: real() + timedelta(minutes=2))
+    client.cookies.clear()
+    _login(client, outbox)
+    assert session.query(Account).count() == 1
+
+
+def test_cors_uses_settings_and_credentials(client):
+    r = client.options(
+        "/api/health",
+        headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "GET"},
+    )
+    assert r.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert r.headers["access-control-allow-credentials"] == "true"

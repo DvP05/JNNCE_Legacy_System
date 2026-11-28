@@ -2,7 +2,7 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models import LoginToken
@@ -51,11 +51,18 @@ def issue_token(session: Session, email: str) -> str | None:
 
 
 def consume_token(session: Session, raw: str) -> str:
-    row = session.scalar(select(LoginToken).where(LoginToken.token_hash == _hash(raw)))
     now = utcnow()
-    if row is None or row.used_at is not None or row.expires_at <= now:
-        raise InvalidToken
-    row.used_at = now
-    email = row.email
+    email = session.execute(
+        update(LoginToken)
+        .where(
+            LoginToken.token_hash == _hash(raw),
+            LoginToken.used_at.is_(None),
+            LoginToken.expires_at > now,
+        )
+        .values(used_at=now)
+        .returning(LoginToken.email)
+    ).scalar_one_or_none()
     session.commit()
+    if email is None:
+        raise InvalidToken
     return email

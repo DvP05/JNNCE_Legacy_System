@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.auth import session as auth_session
@@ -54,12 +55,14 @@ def verify(token: str = Query(...), session: Session = Depends(get_session)):
         email = tokens.consume_token(session, token)
     except tokens.InvalidToken:
         return JSONResponse({"detail": "link invalid or expired"}, status_code=400)
+    admins = {e.strip().lower() for e in settings.admin_emails}
+    role = AccountRole.staff if email in admins else AccountRole.member
+    session.execute(
+        pg_insert(Account)
+        .values(email=email, role=role)
+        .on_conflict_do_nothing(index_elements=[func.lower(Account.email)])
+    )
     account = session.scalar(select(Account).where(func.lower(Account.email) == email))
-    if account is None:
-        admins = {e.strip().lower() for e in settings.admin_emails}
-        role = AccountRole.staff if email in admins else AccountRole.member
-        account = Account(email=email, role=role)
-        session.add(account)
     account.last_login_at = tokens.utcnow()
     session.commit()
     response = RedirectResponse("/me", status_code=303)
