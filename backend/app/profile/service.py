@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -15,6 +15,7 @@ from app.models import (
     Event,
     EventKind,
     EventSkill,
+    LoginToken,
     Person,
     Verification,
     Visibility,
@@ -219,3 +220,26 @@ def delete_event(session: Session, account: Account, event_id: int) -> None:
     ev = _own_event(session, account, event_id)
     session.delete(ev)
     session.flush()
+
+
+def erase_account(session: Session, account: Account, confirm: str) -> None:
+    """Erase the account, its person and events; consent rows survive anonymised."""
+    if confirm.strip().lower() != account.email:
+        raise ProfileError(422, "confirmation does not match your email")
+    now = datetime.now(UTC)
+    for c in session.scalars(
+        select(Consent).where(Consent.account_id == account.id, Consent.withdrawn_at.is_(None))
+    ):
+        c.withdrawn_at = now
+    session.flush()
+    person_id = account.person_id
+    if person_id is not None:
+        event_ids = select(Event.id).where(Event.person_id == person_id)
+        session.execute(delete(EventSkill).where(EventSkill.event_id.in_(event_ids)))
+        session.execute(delete(Event).where(Event.person_id == person_id))
+    email = account.email
+    session.execute(delete(Account).where(Account.id == account.id))
+    if person_id is not None:
+        session.execute(delete(Person).where(Person.id == person_id))
+    session.execute(delete(LoginToken).where(LoginToken.email == email))
+    session.expire_all()

@@ -1,9 +1,13 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.auth import session as auth_session
 from app.auth.deps import current_account
 from app.db import get_session
-from app.models import Account
+from app.models import Account, Person
 from app.profile import service
 from app.profile.schemas import (
     ConsentOut,
@@ -116,3 +120,61 @@ def remove_event(
         raise _fail(e)
     session.commit()
     return Response(status_code=204)
+
+
+class AccountExport(BaseModel):
+    email: str
+    role: str
+    created_at: datetime
+
+
+class ExportOut(BaseModel):
+    account: AccountExport
+    person: PersonOut | None
+    events: list[EventOut]
+    consents: list[ConsentOut]
+
+
+@router.get("/export", response_model=ExportOut)
+def export(
+    response: Response,
+    account: Account = Depends(current_account),
+    session: Session = Depends(get_session),
+) -> ExportOut:
+    person = session.get(Person, account.person_id) if account.person_id else None
+    events = (
+        [service.event_out(session, ev) for ev in service.list_events(session, account)]
+        if person
+        else []
+    )
+    response.headers["Content-Disposition"] = 'attachment; filename="legacy-export.json"'
+    return ExportOut(
+        account=AccountExport(email=account.email, role=account.role.value, created_at=account.created_at),
+        person=person_out(session, person) if person else None,
+        events=events,
+        consents=[
+            ConsentOut.model_validate(c, from_attributes=True)
+            for c in service.list_consents(session, account)
+        ],
+    )
+
+
+class EraseIn(BaseModel):
+    confirm: str
+
+
+@router.delete("", status_code=204)
+def erase(
+    body: EraseIn,
+    account: Account = Depends(current_account),
+    session: Session = Depends(get_session),
+) -> Response:
+    try:
+        service.erase_account(session, account, body.confirm)
+    except service.ProfileError as e:
+        session.rollback()
+        raise _fail(e)
+    session.commit()
+    response = Response(status_code=204)
+    response.delete_cookie(auth_session.COOKIE_NAME, path="/")
+    return response
