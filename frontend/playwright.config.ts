@@ -1,7 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
+import { OUTBOX_DIR } from "./e2e/outbox";
 
 export default defineConfig({
   testDir: "./e2e",
+  globalSetup: "./e2e/global-setup.ts",
   timeout: 30_000,
   reporter: "list",
   use: { baseURL: "http://localhost:3000" },
@@ -21,6 +23,7 @@ export default defineConfig({
     {
       command: "uv run python -m uvicorn app.main:app --port 8000",
       cwd: "../backend",
+      env: { EMAIL_BACKEND: "file", EMAIL_OUTBOX_DIR: OUTBOX_DIR },
       url: "http://localhost:8000/docs",
       reuseExistingServer: true,
       timeout: 60_000,
