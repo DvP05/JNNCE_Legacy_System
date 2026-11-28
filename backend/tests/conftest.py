@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 from collections.abc import Iterator
 
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
+from app.auth.email import get_email_sender
 from app.db import get_session
 from app.main import create_app
 
@@ -54,3 +56,51 @@ def client(session: Session) -> Iterator[TestClient]:
     app.dependency_overrides[get_session] = lambda: session
     with TestClient(app) as c:
         yield c
+
+
+class Recorder:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, str]] = []
+
+    def send(self, to: str, subject: str, body: str) -> None:
+        self.sent.append((to, subject, body))
+
+
+def token_from(rec: Recorder) -> str:
+    m = re.search(r"/auth/verify#token=([\w-]+)", rec.sent[-1][2])
+    assert m
+    return m.group(1)
+
+
+ORIGIN = {"Origin": "http://localhost:3000"}
+
+
+def sign_in(c: TestClient, rec: Recorder, email: str) -> None:
+    """Real request-link -> verify flow; leaves the session cookie on `c`."""
+    c.post("/api/auth/request-link", json={"email": email})
+    r = c.post("/api/auth/verify", json={"token": token_from(rec)}, headers=ORIGIN)
+    assert r.status_code == 200
+
+
+@pytest.fixture
+def make_member_client(client: TestClient):
+    """Factory: a fresh TestClient on the same app/session, signed in as `email`."""
+    made: list[TestClient] = []
+
+    def factory(email: str) -> TestClient:
+        rec = Recorder()
+        client.app.dependency_overrides[get_email_sender] = lambda: rec
+        c = TestClient(client.app, headers=ORIGIN)
+        c.__enter__()
+        made.append(c)
+        sign_in(c, rec, email)
+        return c
+
+    yield factory
+    for c in made:
+        c.__exit__(None, None, None)
+
+
+@pytest.fixture
+def member_client(make_member_client) -> TestClient:
+    return make_member_client("member@example.com")

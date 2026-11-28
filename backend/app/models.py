@@ -71,6 +71,16 @@ class CompanySegment(enum.StrEnum):
     academia = "academia"
 
 
+class AccountRole(enum.StrEnum):
+    member = "member"
+    staff = "staff"
+
+
+class ConsentPurpose(enum.StrEnum):
+    profile_storage = "profile_storage"
+    public_campus_listing = "public_campus_listing"
+
+
 OUTCOME_KINDS: frozenset[EventKind] = frozenset(
     {EventKind.job, EventKind.higher_study, EventKind.other_outcome}
 )
@@ -199,12 +209,62 @@ class EventSkill(Base):
     entity_id: Mapped[int] = mapped_column(ForeignKey("entity.id"), primary_key=True)
 
 
+class Account(Base):
+    __tablename__ = "account"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(320))
+    role: Mapped[AccountRole] = mapped_column(
+        _enum(AccountRole, "account_role"),
+        default=AccountRole.member,
+        server_default=AccountRole.member.value,
+    )
+    person_id: Mapped[int | None] = mapped_column(
+        ForeignKey("person.id", ondelete="SET NULL"), unique=True, nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_login_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    adult_attested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+Index("uq_account_email_lower", func.lower(Account.email), unique=True)
+
+
+class LoginToken(Base):
+    __tablename__ = "login_token"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
 class Consent(Base):
     __tablename__ = "consent"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    person_id: Mapped[int] = mapped_column(ForeignKey("person.id"))
-    purpose: Mapped[str] = mapped_column(String(100))
+    person_id: Mapped[int | None] = mapped_column(
+        ForeignKey("person.id", ondelete="SET NULL"), nullable=True
+    )
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("account.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    purpose: Mapped[str] = mapped_column(_enum(ConsentPurpose, "consent_purpose"))
+    policy_version: Mapped[str] = mapped_column(
+        String(32), server_default="2026-11-v1"
+    )
     granted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

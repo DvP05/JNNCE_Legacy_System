@@ -1,0 +1,53 @@
+// Server-only: imports next/headers. Never import this from a client component.
+// (The `server-only` package is not installed; this comment is the guard.)
+import { cookies } from "next/headers";
+import {
+  ApiError,
+  parseError,
+  type Me,
+  type PathwayResult,
+  type RoleSummary,
+} from "@/lib/api";
+
+const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:8000";
+
+export async function serverFetch<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  const cookie = (await cookies()).toString();
+  const headers = new Headers(init?.headers);
+  if (cookie) headers.set("cookie", cookie);
+  const res = await fetch(`${API_ORIGIN}${path}`, {
+    ...init,
+    headers,
+    cache: "no-store",
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as T;
+}
+
+export function getRoles(branch: string): Promise<RoleSummary[]> {
+  return serverFetch(`/api/branches/${encodeURIComponent(branch)}/roles`);
+}
+
+export function getPathway(
+  branch: string,
+  role: string,
+  verifiedOnly = false,
+): Promise<PathwayResult> {
+  const qs = verifiedOnly ? "?verified_only=true" : "";
+  return serverFetch(
+    `/api/branches/${encodeURIComponent(branch)}/roles/${encodeURIComponent(role)}/pathway${qs}`,
+  );
+}
+
+/** The signed-in user, or null when signed out (401). Other errors propagate. */
+export async function getMe(): Promise<Me | null> {
+  try {
+    return await serverFetch<Me>("/api/me");
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return null;
+    throw e;
+  }
+}

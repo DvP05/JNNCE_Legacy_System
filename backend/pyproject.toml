@@ -8,8 +8,9 @@ dependencies = [
   "sqlalchemy>=2",
   "psycopg[binary]>=3",
   "alembic",
-  "pydantic>=2",
+  "pydantic[email]>=2",
   "pydantic-settings",
+  "itsdangerous>=2.2.0",
 ]
 
 [dependency-groups]

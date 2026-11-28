@@ -1,18 +1,34 @@
+import logging
+
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.auth.routes import router as auth_router
+from app.config import settings
 from app.db import get_session
 from app.pathway.routes import router as pathway_router
+from app.profile.routes import router as profile_router
+from app.security import OriginGuardMiddleware
 from app.twins.routes import router as twins_router
 
 
 def create_app() -> FastAPI:
     app = FastAPI(title="JNNCE Legacy System")
+    if settings.secret_key == "dev-insecure-change-me":
+        logging.getLogger("app").warning(
+            "SECRET_KEY is the insecure dev default; set SECRET_KEY before deploying"
+        )
+    if settings.email_backend == "console" and settings.cookie_secure:
+        logging.getLogger("app").warning(
+            "email_backend=console with cookie_secure=True: sign-in links will be written to logs"
+        )
+    app.add_middleware(OriginGuardMiddleware)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:3000"],
+        allow_origins=settings.allowed_origins,
+        allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -24,6 +40,8 @@ def create_app() -> FastAPI:
 
     app.include_router(pathway_router)
     app.include_router(twins_router)
+    app.include_router(auth_router)
+    app.include_router(profile_router)
 
     return app
 

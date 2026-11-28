@@ -26,6 +26,8 @@ Prerequisites: Python 3.12 with [uv](https://docs.astral.sh/uv/), and Node 22+ (
 
 Note: every Python tool is run as `python -m ...` (for example `uv run python -m alembic`) because the `.exe` shims (`alembic.exe`, `uvicorn.exe`) can be blocked by Windows Application Control. The Docker path (`docker compose up -d db`) is provided but unverified, since Docker needs WSL.
 
+On Windows, if Application Control blocks psycopg's binary DLL, the backend automatically falls back to psycopg's pure-Python mode using pgserver's bundled libpq (`app/_pgdriver.py`); no setup needed.
+
 ### Backend (`backend/`)
 
 ```
@@ -54,6 +56,10 @@ npm test
 npx playwright install chromium
 npm run e2e
 ```
+
+### Signing in during development
+
+Sign-in is passwordless. Open `/login`, enter any email, and the API sends the link. With the default `console` email backend the link is printed in the API log. With `EMAIL_BACKEND=file` it is written as JSON to `backend/.outbox` (override with `EMAIL_OUTBOX_DIR`). The link opens a "Continue as ..." page; click the button to finish signing in. See `docs/privacy.md` for what is stored and what is needed before deployment.
 
 `npm install` works because `.npmrc` sets `legacy-peer-deps`. `npm run dev` serves on port 3000 and needs the API on port 8000. `npm run e2e` starts the API and web servers itself, but needs the dev database running, migrated and seeded (the `legacy` database, seed 42).
 

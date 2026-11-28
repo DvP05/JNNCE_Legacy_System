@@ -1,5 +1,3 @@
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
 export type PatternRow = {
   key: string;
   name: string;
@@ -19,7 +17,7 @@ export type PathwayResult = {
   branch_code: string;
   role_key: string;
   role_name: string;
-  cohort_size: number;
+  cohort_size: number | null;
   suppressed: boolean;
   verified_only: boolean;
   courses: PatternRow[];
@@ -29,6 +27,7 @@ export type PathwayResult = {
   entry_channels: PatternRow[];
   company_segments: PatternRow[];
   ppo_companies: PatternRow[];
+  hidden_rows: Record<string, number>;
   seniors: SeniorCard[];
 };
 
@@ -47,7 +46,7 @@ export type TwinQuery = {
 
 export type Twin = {
   label: string;
-  person_id: number | null;
+  person_id: number;
   batch_year: number;
   similarity: number;
   shared: string[];
@@ -61,6 +60,7 @@ export type TwinsResult = {
   unknown_items: string[];
   twins: Twin[];
   outcome_distribution: Record<string, number> | null;
+  neighbourhood: number | null;
   suppressed: boolean;
 };
 
@@ -75,47 +75,202 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { cache: "no-store", ...init });
-  if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
-    try {
-      const body = await res.json();
-      if (typeof body?.detail === "string") {
-        detail = body.detail;
-      } else if (Array.isArray(body?.detail)) {
-        const msgs = body.detail
-          .map((d: { msg?: string }) => d?.msg)
-          .filter(Boolean);
-        if (msgs.length > 0) detail = msgs.join("; ");
-      }
-    } catch {
-      // non-JSON body: keep the generic message
+export type Visibility = "public_campus" | "aggregate_only";
+export type EventKind =
+  | "course"
+  | "project"
+  | "internship"
+  | "job"
+  | "honor"
+  | "certification"
+  | "higher_study"
+  | "other_outcome";
+export type Channel = "on_campus" | "off_campus" | "ppo" | "referral";
+export type Verification =
+  | "self_reported"
+  | "peer_vouched"
+  | "staff_verified"
+  | "document_verified";
+export type ConsentPurpose = "profile_storage" | "public_campus_listing";
+
+export type PersonOut = {
+  id: number;
+  display_name: string;
+  batch_year: number;
+  branch_code: string;
+  visibility: Visibility;
+};
+
+export type Me = {
+  account: { email: string; role: string };
+  person: PersonOut | null;
+};
+
+export type ProfileCreate = {
+  display_name: string;
+  batch_year: number;
+  branch_code: string;
+  visibility: Visibility;
+  consent_profile_storage: true;
+  confirm_adult: true;
+  consent_public_listing?: boolean;
+};
+
+export type ProfilePatch = {
+  display_name?: string | null;
+  visibility?: Visibility | null;
+  consent_public_listing?: boolean | null;
+};
+
+export type ConsentOut = {
+  purpose: ConsentPurpose;
+  policy_version: string;
+  granted_at: string;
+  withdrawn_at: string | null;
+};
+
+export type EventIn = {
+  kind: EventKind;
+  name?: string | null;
+  org_name?: string | null;
+  title?: string | null;
+  semester?: number | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  skills?: string[];
+  channel?: Channel | null;
+};
+
+export type EventOut = {
+  id: number;
+  kind: EventKind;
+  name: string | null;
+  org_name: string | null;
+  title: string | null;
+  semester: number | null;
+  start_date: string | null;
+  end_date: string | null;
+  skills: string[];
+  channel: Channel | null;
+  verification: Verification;
+};
+
+export async function parseError(res: Response): Promise<ApiError> {
+  let detail = `Request failed (${res.status})`;
+  try {
+    const body = await res.json();
+    if (typeof body?.detail === "string") {
+      detail = body.detail;
+    } else if (Array.isArray(body?.detail)) {
+      const msgs = body.detail
+        .map((d: { msg?: string }) => d?.msg?.replace(/^Value error, /, ""))
+        .filter(Boolean);
+      if (msgs.length > 0) detail = msgs.join("; ");
     }
-    throw new ApiError(res.status, detail);
+  } catch {
+    // non-JSON body: keep the generic message
   }
+  return new ApiError(res.status, detail);
+}
+
+// Client-side calls: same-origin relative URLs (proxied by next.config rewrites).
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    cache: "no-store",
+    credentials: "same-origin",
+    ...init,
+  });
+  if (!res.ok) throw await parseError(res);
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 
-export function getRoles(branch: string): Promise<RoleSummary[]> {
-  return request(`/api/branches/${encodeURIComponent(branch)}/roles`);
-}
-
-export function getPathway(
-  branch: string,
-  role: string,
-  verifiedOnly = false,
-): Promise<PathwayResult> {
-  const qs = verifiedOnly ? "?verified_only=true" : "";
-  return request(
-    `/api/branches/${encodeURIComponent(branch)}/roles/${encodeURIComponent(role)}/pathway${qs}`,
-  );
+function postJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 }
 
 export function postTwins(q: TwinQuery): Promise<TwinsResult> {
-  return request("/api/twins", {
-    method: "POST",
+  return postJson("/api/twins", q);
+}
+
+export async function requestLink(email: string): Promise<void> {
+  await postJson("/api/auth/request-link", { email });
+}
+
+export function previewLink(token: string): Promise<{ email_masked: string }> {
+  return postJson("/api/auth/preview", { token });
+}
+
+export function verifyLink(token: string): Promise<{ redirect: string }> {
+  return postJson("/api/auth/verify", { token });
+}
+
+export async function logout(): Promise<void> {
+  await request("/api/auth/logout", { method: "POST" });
+}
+
+export function createProfile(body: ProfileCreate): Promise<PersonOut> {
+  return postJson("/api/me/profile", body);
+}
+
+export function updateProfile(body: ProfilePatch): Promise<PersonOut> {
+  return request("/api/me/profile", {
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(q),
+    body: JSON.stringify(body),
   });
+}
+
+export function listEvents(): Promise<EventOut[]> {
+  return request("/api/me/events");
+}
+
+export function addEvent(body: EventIn): Promise<EventOut> {
+  return postJson("/api/me/events", body);
+}
+
+export function updateEvent(id: number, body: EventIn): Promise<EventOut> {
+  return request(`/api/me/events/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteEvent(id: number): Promise<void> {
+  await request(`/api/me/events/${id}`, { method: "DELETE" });
+}
+
+/** Fetches the user's data export and saves it as legacy-export.json. */
+export async function exportData(): Promise<void> {
+  const res = await fetch("/api/me/export", {
+    cache: "no-store",
+    credentials: "same-origin",
+  });
+  if (!res.ok) throw await parseError(res);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "legacy-export.json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+export async function deleteAccount(confirmEmail: string): Promise<void> {
+  await request("/api/me", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm: confirmEmail }),
+  });
+}
+
+/** Human-readable message for an unknown thrown value (API detail when available). */
+export function errorMessage(e: unknown, fallback: string): string {
+  return e instanceof ApiError && e.detail ? e.detail : fallback;
 }

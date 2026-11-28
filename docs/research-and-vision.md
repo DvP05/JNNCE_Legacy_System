@@ -163,7 +163,7 @@ Observability: Sentry + PostHog (self-host or EU/IN region), no third-party ad t
 | Phase | Weeks | Outcome | Signature features delivered |
 |---|---|---|---|
 | **1. Foundation & first slice** | 1–3 | Repo, DB schema (with channel and segment), demo dataset, Role Pathway API + page (with Doorways), IDF-weighted Path Twins, leave-one-out evaluation harness, mobile-first pages | Path Twins, Doorways v0, honest stats (k = 5) |
-| **2. Profiles & contribution** | 4–6 | Auth (college Google + alumni magic link), profile timeline editor, consent ledger, claim links, resume → confirmed timeline, role explainers, PWA shell | Two-minute contribution, consent, role explainers |
+| **2. Profiles & contribution** (split: 2a privacy gate + magic-link sign-in + profiles + data rights; 2b Google sign-in, resume extraction, claim links, role explainers, PWA) | 4–6 | Auth (college Google + alumni magic link), profile timeline editor, consent ledger, claim links, resume → confirmed timeline, role explainers, PWA shell | Two-minute contribution, consent, role explainers |
 | **3. Visual layer** | 7–9 | River of Paths Sankey, roadmap tree (React Flow), Constellation (Sigma.js, list fallback), search and filters (Postgres FTS + trigram) | River, Constellation |
 | **4. Trust, moderation & proctors** | 10–11 | Trust Ladder, peer vouching, staff review queue, report flow, proof uploads, proctor mentee view | Trust Ladder, Proctor loop |
 | **5. Intelligence** | 12–14 | Embeddings, Ask the Legacy (cited RAG), Gap Radar, VTU course-equivalence admin | Ask the Legacy, Gap Radar, VTU mapping |

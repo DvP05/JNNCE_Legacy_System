@@ -2,7 +2,8 @@
 
 Cohort = distinct people in the branch with >= 1 ``job`` event whose entity is
 the role. All counts are distinct people (never events). Below ``K_MIN`` nothing
-aggregate is returned. ``aggregate_only`` people count but are never named.
+aggregate is returned (not even the cohort size); rows shared by fewer than
+``K_MIN`` people are withheld and counted in ``hidden_rows``. ``aggregate_only`` people count but are never named.
 """
 
 from sqlalchemy import Select, distinct, func, select
@@ -22,8 +23,18 @@ from app.models import (
     Visibility,
 )
 from app.pathway.schemas import PathwayResult, PatternRow, RoleSummary, SeniorCard
+from app.privacy import min_cell
 
 MAX_SENIORS = 20
+LIST_NAMES = (
+    "courses",
+    "internships",
+    "skills",
+    "project_domains",
+    "entry_channels",
+    "company_segments",
+    "ppo_companies",
+)
 
 CHANNEL_NAMES = {
     Channel.on_campus: "On campus",
@@ -64,20 +75,30 @@ def _cohort_stmt(branch_id: int, role_id: int, verified_only: bool) -> Select:
     return stmt.distinct()
 
 
-def _rows(session: Session, stmt: Select, cohort_size: int, top_n: int) -> list[PatternRow]:
-    """stmt yields (key, name, people); order, truncate and compute share."""
-    rows = session.execute(stmt).all()
-    rows = [r for r in rows if r.people >= 1]
+def _finish(
+    rows: list[PatternRow], top_n: int
+) -> tuple[list[PatternRow], int]:
+    """Sort, withhold rows below K_MIN (before truncation), then keep top_n."""
     rows.sort(key=lambda r: (-r.people, r.name))
-    return [
+    visible, hidden = min_cell(rows, settings.k_min)
+    return visible[:top_n], hidden
+
+
+def _rows(
+    session: Session, stmt: Select, cohort_size: int, top_n: int
+) -> tuple[list[PatternRow], int]:
+    """stmt yields (key, name, people); share, min-cell, order, truncate."""
+    rows = [
         PatternRow(key=str(k), name=n, people=p, share=round(p / cohort_size, 2))
-        for k, n, p in rows[:top_n]
+        for k, n, p in session.execute(stmt).all()
+        if p >= 1
     ]
+    return _finish(rows, top_n)
 
 
 def _entity_rows(
     session: Session, cohort_ids, cohort_size: int, top_n: int, kind: EventKind, col
-) -> list[PatternRow]:
+) -> tuple[list[PatternRow], int]:
     """Distinct cohort people per entity referenced by ``col`` on events of ``kind``."""
     stmt = (
         select(
@@ -90,6 +111,25 @@ def _entity_rows(
         .group_by(Entity.id, Entity.key, Entity.name)
     )
     return _rows(session, stmt, cohort_size, top_n)
+
+
+def _role_hidden(session: Session, branch_id: int, role_id: int) -> bool:
+    """True when the role's cohort is below K_MIN and nobody in it is public_campus."""
+    people, public = session.execute(
+        select(
+            func.count(distinct(Event.person_id)),
+            func.count(distinct(Event.person_id)).filter(
+                Person.visibility == Visibility.public_campus
+            ),
+        )
+        .join(Person, Person.id == Event.person_id)
+        .where(
+            Person.branch_id == branch_id,
+            Event.kind == EventKind.job,
+            Event.entity_id == role_id,
+        )
+    ).one()
+    return people < settings.k_min and public == 0
 
 
 def role_pathway(
@@ -112,6 +152,9 @@ def role_pathway(
     if role is None:
         raise LookupError(f"unknown role {role_key!r}")
 
+    if _role_hidden(session, branch.id, role.id):
+        raise LookupError(f"unknown role {role_key!r}")
+
     cohort_ids = _cohort_stmt(branch.id, role.id, verified_only).scalar_subquery()
     cohort_size = (
         session.scalar(select(func.count()).select_from(_cohort_stmt(branch.id, role.id, verified_only).subquery()))
@@ -125,9 +168,11 @@ def role_pathway(
         cohort_size=cohort_size,
         verified_only=verified_only,
     )
+    hidden: dict[str, int] = {}
     if cohort_size < settings.k_min:
         return PathwayResult(
-            **result,
+            **{**result, "cohort_size": None},
+            hidden_rows=dict.fromkeys(LIST_NAMES, 0),
             suppressed=True,
             courses=[],
             internships=[],
@@ -140,15 +185,17 @@ def role_pathway(
         )
 
     n = cohort_size
-    courses = _entity_rows(session, cohort_ids, n, top_n, EventKind.course, Event.entity_id)
-    internships = _entity_rows(
+    courses, hidden["courses"] = _entity_rows(
+        session, cohort_ids, n, top_n, EventKind.course, Event.entity_id
+    )
+    internships, hidden["internships"] = _entity_rows(
         session, cohort_ids, n, top_n, EventKind.internship, Event.org_entity_id
     )
-    project_domains = _entity_rows(
+    project_domains, hidden["project_domains"] = _entity_rows(
         session, cohort_ids, n, top_n, EventKind.project, Event.entity_id
     )
 
-    skills = _rows(
+    skills, hidden["skills"] = _rows(
         session,
         select(
             Entity.key, Entity.name, func.count(distinct(Event.person_id)).label("people")
@@ -169,15 +216,15 @@ def role_pathway(
         .where(*role_jobs, Event.channel.is_not(None))
         .group_by(Event.channel)
     ).all()
-    entry_channels = sorted(
-        (
+    entry_channels, hidden["entry_channels"] = _finish(
+        [
             PatternRow(
                 key=c.value, name=CHANNEL_NAMES[c], people=p, share=round(p / n, 2)
             )
             for c, p in channel_rows
-        ),
-        key=lambda r: (-r.people, r.name),
-    )[:top_n]
+        ],
+        top_n,
+    )
 
     org = aliased(Entity)
     segment_rows = session.execute(
@@ -186,17 +233,17 @@ def role_pathway(
         .where(*role_jobs, org.segment.is_not(None))
         .group_by(org.segment)
     ).all()
-    company_segments = sorted(
-        (
+    company_segments, hidden["company_segments"] = _finish(
+        [
             PatternRow(
                 key=s.value, name=SEGMENT_NAMES[s.value], people=p, share=round(p / n, 2)
             )
             for s, p in segment_rows
-        ),
-        key=lambda r: (-r.people, r.name),
-    )[:top_n]
+        ],
+        top_n,
+    )
 
-    ppo_companies = _rows(
+    ppo_companies, hidden["ppo_companies"] = _rows(
         session,
         select(org.key, org.name, func.count(distinct(Event.person_id)).label("people"))
         .join(org, org.id == Event.org_entity_id)
@@ -238,6 +285,7 @@ def role_pathway(
 
     return PathwayResult(
         **result,
+        hidden_rows=hidden,
         suppressed=False,
         courses=courses,
         internships=internships,
@@ -251,13 +299,16 @@ def role_pathway(
 
 
 def list_roles(session: Session, branch_code: str) -> list[RoleSummary]:
-    """Roles with at least one job event in the branch; people hidden below K_MIN."""
+    """Roles with >= K_MIN people or a public_campus holder; people hidden below K_MIN."""
     branch = _branch(session, branch_code)
     rows = session.execute(
         select(
             Entity.key,
             Entity.name,
             func.count(distinct(Event.person_id)).label("people"),
+            func.count(distinct(Event.person_id))
+            .filter(Person.visibility == Visibility.public_campus)
+            .label("public_people"),
         )
         .join(Entity, Entity.id == Event.entity_id)
         .join(Person, Person.id == Event.person_id)
@@ -270,7 +321,8 @@ def list_roles(session: Session, branch_code: str) -> list[RoleSummary]:
     ).all()
     summaries = [
         RoleSummary(key=k, name=n, people=p if p >= settings.k_min else None)
-        for k, n, p in rows
+        for k, n, p, pub in rows
+        if p >= settings.k_min or pub > 0
     ]
     summaries.sort(key=lambda r: (r.people is None, -(r.people or 0), r.name))
     return summaries

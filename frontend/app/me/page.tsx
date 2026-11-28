@@ -1,0 +1,65 @@
+import { redirect } from "next/navigation";
+import { DangerZone } from "@/components/DangerZone";
+import { ProfileForm, VisibilitySwitch } from "@/components/ProfileForm";
+import { TimelineEditor } from "@/components/TimelineEditor";
+import type { EventOut } from "@/lib/api";
+import { getMe, serverFetch } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+export default async function MePage() {
+  const me = await getMe();
+  if (!me) redirect("/login");
+  const person = me.person;
+  const events = person ? await serverFetch<EventOut[]>("/api/me/events") : [];
+
+  return (
+    <main className="mx-auto w-full max-w-2xl space-y-8 px-4 py-8">
+      {person ? (
+        <>
+          <header>
+            <h1 className="break-words text-2xl font-bold">{person.display_name}</h1>
+            <p className="text-sm text-muted-foreground">
+              {`${person.branch_code} · batch of ${person.batch_year}`}
+            </p>
+          </header>
+          <section aria-labelledby="visibility-h" className="space-y-2">
+            <h2 id="visibility-h" className="text-lg font-semibold">
+              Visibility
+            </h2>
+            <VisibilitySwitch visibility={person.visibility} />
+          </section>
+          <section aria-labelledby="timeline-h" className="space-y-3">
+            <h2 id="timeline-h" className="text-lg font-semibold">
+              Your timeline
+            </h2>
+            <TimelineEditor events={events} />
+          </section>
+          <section aria-labelledby="data-h" className="space-y-3">
+            <h2 id="data-h" className="text-lg font-semibold">
+              Your data
+            </h2>
+            <DangerZone email={me.account.email} />
+          </section>
+        </>
+      ) : (
+        <>
+          <header>
+            <h1 className="text-2xl font-bold">Create your profile</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Share your path so juniors can learn from it. You choose what is
+              visible, and you can delete everything at any time.
+            </p>
+          </header>
+          <ProfileForm />
+          <section aria-labelledby="data-h" className="space-y-3">
+            <h2 id="data-h" className="text-lg font-semibold">
+              Your data
+            </h2>
+            <DangerZone email={me.account.email} />
+          </section>
+        </>
+      )}
+    </main>
+  );
+}

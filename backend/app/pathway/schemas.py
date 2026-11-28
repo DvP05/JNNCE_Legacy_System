@@ -20,7 +20,7 @@ class PathwayResult(BaseModel):
     branch_code: str
     role_key: str
     role_name: str
-    cohort_size: int
+    cohort_size: int | None  # None when below K_MIN
     suppressed: bool
     verified_only: bool
     courses: list[PatternRow]
@@ -30,6 +30,7 @@ class PathwayResult(BaseModel):
     entry_channels: list[PatternRow]
     company_segments: list[PatternRow]
     ppo_companies: list[PatternRow]
+    hidden_rows: dict[str, int]  # rows withheld (< K_MIN people), per list
     seniors: list[SeniorCard]
 
 

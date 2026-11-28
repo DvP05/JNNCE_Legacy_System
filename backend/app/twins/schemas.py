@@ -12,7 +12,7 @@ class TwinQuery(BaseModel):
 
 class Twin(BaseModel):
     label: str
-    person_id: int | None
+    person_id: int
     batch_year: int
     similarity: float  # 3dp
     shared: list[str]
@@ -27,3 +27,4 @@ class TwinsResult(BaseModel):
     twins: list[Twin]
     outcome_distribution: dict[str, int] | None
     suppressed: bool
+    neighbourhood: int | None = None

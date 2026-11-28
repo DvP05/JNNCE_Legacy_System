@@ -1,8 +1,8 @@
 """Leave-one-out evaluation of Path Twins against a most-common-outcome baseline.
 
 For each graduated person P with a non-empty snapshot at ``semester``, P's snapshot
-entity names are sent to ``path_twins`` (excluding P) and the modal latest-outcome
-label of the returned twins is the prediction. The baseline always predicts the most
+entity names are sent to ``rank_candidates`` (excluding P, all visibilities) and the modal
+latest-outcome label of the top-k candidates is the prediction. The baseline always predicts the most
 common label among all other graduated people.
 
 Caveats: names are resolved back to entities by normalized key across all kinds (and
@@ -18,8 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import OUTCOME_KINDS, Branch, Entity, Event, EventSkill, Person
-from app.twins.schemas import TwinQuery
-from app.twins.service import latest_outcome_label, path_twins
+from app.twins.service import resolve_items, latest_outcome_label, rank_candidates
 
 MAX_ITEMS = 50
 
@@ -92,12 +91,11 @@ def evaluate_twins(session: Session, branch_code: str, semester: int, k: int = 5
         if not items:
             continue
         n += 1
-        res = path_twins(
-            session,
-            TwinQuery(branch_code=branch_code, semester=semester, items=items, k=k),
-            exclude_person_id=pid,
+        s_ids, _, _ = resolve_items(session, items)
+        top = rank_candidates(session, branch.id, s_ids, semester, exclude_person_id=pid)[:k]
+        votes = Counter(
+            lbl for c in top if (lbl := latest_outcome_label(session, c.person_id)) is not None
         )
-        votes = Counter(t.outcomes[0] for t in res.twins if t.outcomes)
         if _mode(votes) == own:
             hits += 1
         others = totals.copy()

@@ -117,14 +117,12 @@ def test_twins_next_steps_after_semester(session):
     assert res.twins[0].next_steps == ["Compilers Lab", "Cloud"]
 
 
-def test_twins_aggregate_only_anonymous(session):
+def test_twins_aggregate_only_absent(session):
     b = branch(session)
     a = person(session, b, "Secret Name", vis=Visibility.aggregate_only, batch=2021)
     course(session, a, "DBMS", 3)
     res = path_twins(session, q(["DBMS"]))
-    t = res.twins[0]
-    assert t.person_id is None
-    assert t.label.startswith("A ") and t.label == "A 2021 graduate"
+    assert res.twins == []
     assert "Secret Name" not in res.model_dump_json()
 
 
@@ -209,11 +207,11 @@ def test_latest_outcome_label(session):
 
 def test_twins_distribution_counts_aggregate_only(session):
     b = branch(session)
-    for i in range(settings.k_min):
-        vis = Visibility.aggregate_only if i == 0 else Visibility.public_campus
+    for i in range(2 * settings.k_min):
+        vis = Visibility.aggregate_only if i < settings.k_min else Visibility.public_campus
         course(session, person(session, b, f"P{i}", vis=vis), "DBMS", 3)
     res = path_twins(session, q(["DBMS"]))
-    assert res.outcome_distribution == {"Software Engineer": settings.k_min}
+    assert res.outcome_distribution == {"Software Engineer": 2 * settings.k_min}
 
 
 def test_twins_shared_dedupes_same_name_across_kinds(session):

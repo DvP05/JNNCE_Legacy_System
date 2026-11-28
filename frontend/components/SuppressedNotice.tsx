@@ -2,7 +2,7 @@ export function SuppressedNotice({
   cohortSize,
   kMin,
 }: {
-  cohortSize: number;
+  cohortSize: number | null;
   kMin: number;
 }) {
   const text =
