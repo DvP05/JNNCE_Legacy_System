@@ -8,6 +8,7 @@ from sqlalchemy import text
 from app.auth import tokens
 from app.auth.email import FileEmailSender, get_email_sender
 from app.config import Settings, settings
+from pydantic import ValidationError
 from app.models import Account, AccountRole, LoginToken
 
 
@@ -27,15 +28,21 @@ def outbox(client) -> Recorder:
 
 
 def _token_from(rec: Recorder) -> str:
-    m = re.search(r"/api/auth/verify\?token=([\w-]+)", rec.sent[-1][2])
+    m = re.search(r"/auth/verify\?token=([\w-]+)", rec.sent[-1][2])
     assert m
     return m.group(1)
 
 
+def _verify(client, token):
+    return client.post(
+        "/api/auth/verify", json={"token": token}, headers={"Origin": "http://localhost:3000"}
+    )
+
+
 def _login(client, outbox, email="Student@Example.com"):
     client.post("/api/auth/request-link", json={"email": email})
-    r = client.get(f"/api/auth/verify?token={_token_from(outbox)}", follow_redirects=False)
-    assert r.status_code == 303
+    r = _verify(client, _token_from(outbox))
+    assert r.status_code == 200
     return r
 
 
@@ -53,7 +60,7 @@ def test_email_body_and_subject(client, outbox):
     to, subject, body = outbox.sent[0]
     assert subject == "Your JNNCE Legacy sign-in link"
     assert "This link expires in 15 minutes." in body
-    assert f"{settings.public_base_url}/api/auth/verify?token=" in body
+    assert f"{settings.public_base_url}/auth/verify?token=" in body
 
 
 def test_link_rate_limited(client, outbox):
@@ -65,7 +72,7 @@ def test_link_rate_limited(client, outbox):
 
 def test_verify_sets_cookie_and_creates_account(client, outbox, session):
     r = _login(client, outbox)
-    assert r.headers["location"] == "/me"
+    assert r.json() == {"redirect": "/me"}
     cookie = r.headers["set-cookie"].lower()
     assert "legacy_session=" in cookie
     assert "httponly" in cookie
@@ -79,21 +86,21 @@ def test_verify_sets_cookie_and_creates_account(client, outbox, session):
 
 def test_token_single_use(client, outbox):
     _login(client, outbox)
-    r = client.get(f"/api/auth/verify?token={_token_from(outbox)}", follow_redirects=False)
+    r = _verify(client, _token_from(outbox))
     assert r.status_code == 400
     assert r.json() == {"detail": "link invalid or expired"}
     assert "set-cookie" not in r.headers
 
 
 def test_unknown_token_400(client):
-    assert client.get("/api/auth/verify?token=nope").status_code == 400
+    assert _verify(client, "nope").status_code == 400
 
 
 def test_token_expired(client, outbox, monkeypatch):
     client.post("/api/auth/request-link", json={"email": "a@example.com"})
     real = tokens.utcnow
     monkeypatch.setattr(tokens, "utcnow", lambda: real() + timedelta(minutes=16))
-    r = client.get(f"/api/auth/verify?token={_token_from(outbox)}", follow_redirects=False)
+    r = _verify(client, _token_from(outbox))
     assert r.status_code == 400
     assert "set-cookie" not in r.headers
 
@@ -195,3 +202,46 @@ def test_cors_uses_settings_and_credentials(client):
     )
     assert r.headers["access-control-allow-origin"] == "http://localhost:3000"
     assert r.headers["access-control-allow-credentials"] == "true"
+
+
+def test_preview_does_not_consume(client, outbox):
+    client.post("/api/auth/request-link", json={"email": "d@example.com"})
+    t = _token_from(outbox)
+    assert client.get(f"/api/auth/preview?token={t}").status_code == 200
+    assert client.get(f"/api/auth/preview?token={t}").status_code == 200
+    assert _verify(client, t).status_code == 200
+
+
+def test_preview_invalid_400(client):
+    r = client.get("/api/auth/preview?token=nope")
+    assert r.status_code == 400
+    assert r.json() == {"detail": "link invalid or expired"}
+
+
+def test_preview_masks_email(client, outbox):
+    client.post("/api/auth/request-link", json={"email": "darshan@example.com"})
+    r = client.get(f"/api/auth/preview?token={_token_from(outbox)}")
+    assert r.json() == {"email_masked": "d***@example.com"}
+    client.cookies.clear()
+    session_free = Recorder()
+    client.app.dependency_overrides[get_email_sender] = lambda: session_free
+    client.post("/api/auth/request-link", json={"email": "x@example.com"})
+    r = client.get(f"/api/auth/preview?token={_token_from(session_free)}")
+    assert r.json() == {"email_masked": "*@example.com"}
+
+
+def test_verify_post_requires_origin(client, outbox):
+    client.post("/api/auth/request-link", json={"email": "a@example.com"})
+    r = client.post("/api/auth/verify", json={"token": _token_from(outbox)})
+    assert r.status_code == 403
+    assert r.json() == {"detail": "bad origin"}
+
+
+def test_get_verify_gone(client):
+    assert client.get("/api/auth/verify?token=x").status_code in (404, 405)
+
+
+def test_star_origin_rejected(monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "*")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

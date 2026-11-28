@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -40,7 +40,7 @@ def request_link(
     email = tokens.normalize_email(body.email)
     raw = tokens.issue_token(session, email)
     if raw is not None:
-        link = f"{settings.public_base_url}/api/auth/verify?token={raw}"
+        link = f"{settings.public_base_url}/auth/verify?token={raw}"
         sender.send(
             email,
             "Your JNNCE Legacy sign-in link",
@@ -49,10 +49,27 @@ def request_link(
     return {"status": "sent"}
 
 
-@router.get("/auth/verify")
-def verify(token: str = Query(...), session: Session = Depends(get_session)):
+class VerifyBody(BaseModel):
+    token: str
+
+
+def _mask(email: str) -> str:
+    local, _, domain = email.partition("@")
+    return f"{local[0] if len(local) > 1 else ''}{'***' if len(local) > 1 else '*'}@{domain}"
+
+
+@router.get("/auth/preview")
+def preview(token: str = Query(...), session: Session = Depends(get_session)):
+    email = tokens.peek_token(session, token)
+    if email is None:
+        return JSONResponse({"detail": "link invalid or expired"}, status_code=400)
+    return {"email_masked": _mask(email)}
+
+
+@router.post("/auth/verify")
+def verify(body: VerifyBody, session: Session = Depends(get_session)):
     try:
-        email = tokens.consume_token(session, token)
+        email = tokens.consume_token(session, body.token)
     except tokens.InvalidToken:
         return JSONResponse({"detail": "link invalid or expired"}, status_code=400)
     admins = {e.strip().lower() for e in settings.admin_emails}
@@ -65,7 +82,7 @@ def verify(token: str = Query(...), session: Session = Depends(get_session)):
     account = session.scalar(select(Account).where(func.lower(Account.email) == email))
     account.last_login_at = tokens.utcnow()
     session.commit()
-    response = RedirectResponse("/me", status_code=303)
+    response = JSONResponse({"redirect": "/me"})
     response.set_cookie(
         auth_session.COOKIE_NAME,
         auth_session.encode(account.id),

@@ -19,6 +19,10 @@ def create_app() -> FastAPI:
         logging.getLogger("app").warning(
             "SECRET_KEY is the insecure dev default; set SECRET_KEY before deploying"
         )
+    if settings.email_backend == "console" and settings.cookie_secure:
+        logging.getLogger("app").warning(
+            "email_backend=console with cookie_secure=True: sign-in links will be written to logs"
+        )
     app.add_middleware(OriginGuardMiddleware)
     app.add_middleware(
         CORSMiddleware,

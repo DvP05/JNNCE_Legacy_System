@@ -7,6 +7,10 @@ from app.config import settings
 MUTATING = {"POST", "PATCH", "PUT", "DELETE"}
 
 
+def _under(path: str, prefix: str) -> bool:
+    return path == prefix or path.startswith(prefix + "/")
+
+
 class OriginGuardMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -15,7 +19,7 @@ class OriginGuardMiddleware:
         if (
             scope["type"] != "http"
             or scope["method"] not in MUTATING
-            or not scope["path"].startswith("/api")
+            or not _under(scope["path"], "/api")
         ):
             await self.app(scope, receive, send)
             return
@@ -27,7 +31,8 @@ class OriginGuardMiddleware:
             part.strip().startswith(f"{COOKIE_NAME}=")
             for part in headers.get("cookie", "").split(";")
         )
-        if has_cookie or scope["path"].startswith("/api/me"):
+        path = scope["path"]
+        if has_cookie or _under(path, "/api/me") or path == "/api/auth/verify":
             if headers.get("origin") not in settings.allowed_origins:
                 resp = JSONResponse({"detail": "bad origin"}, status_code=403)
                 await resp(scope, receive, send)

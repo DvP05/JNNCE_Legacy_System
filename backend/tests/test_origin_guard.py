@@ -41,3 +41,8 @@ def test_api_me_mutation_requires_origin_even_without_cookie(client):
 def test_get_is_never_guarded(client):
     client.cookies.set("legacy_session", "x")
     assert client.get("/api/health", headers={"Origin": "https://evil.example"}).status_code == 200
+
+
+def test_api_meta_not_treated_as_api_me(client):
+    r = client.post("/api/meta", headers={"Origin": "https://evil.example"})
+    assert r.status_code in (404, 405)

@@ -30,7 +30,14 @@ class Settings(BaseSettings):
             v = v.strip()
             if v.startswith("["):
                 return json.loads(v)
-            return [p.strip() for p in v.split(",") if p.strip()]
+            v = [p.strip() for p in v.split(",") if p.strip()]
+        return v
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def _no_wildcard_origin(cls, v: list[str]) -> list[str]:
+        if "*" in v:
+            raise ValueError("allowed_origins must not contain '*'")
         return v
 
 

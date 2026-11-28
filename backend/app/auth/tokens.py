@@ -50,6 +50,17 @@ def issue_token(session: Session, email: str) -> str | None:
     return raw
 
 
+def peek_token(session: Session, raw: str) -> str | None:
+    """Return the email for a valid, unused, unexpired token without consuming it."""
+    return session.scalar(
+        select(LoginToken.email).where(
+            LoginToken.token_hash == _hash(raw),
+            LoginToken.used_at.is_(None),
+            LoginToken.expires_at > utcnow(),
+        )
+    )
+
+
 def consume_token(session: Session, raw: str) -> str:
     now = utcnow()
     email = session.execute(
