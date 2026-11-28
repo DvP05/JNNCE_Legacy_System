@@ -113,6 +113,25 @@ def _entity_rows(
     return _rows(session, stmt, cohort_size, top_n)
 
 
+def _role_hidden(session: Session, branch_id: int, role_id: int) -> bool:
+    """True when the role's cohort is below K_MIN and nobody in it is public_campus."""
+    people, public = session.execute(
+        select(
+            func.count(distinct(Event.person_id)),
+            func.count(distinct(Event.person_id)).filter(
+                Person.visibility == Visibility.public_campus
+            ),
+        )
+        .join(Person, Person.id == Event.person_id)
+        .where(
+            Person.branch_id == branch_id,
+            Event.kind == EventKind.job,
+            Event.entity_id == role_id,
+        )
+    ).one()
+    return people < settings.k_min and public == 0
+
+
 def role_pathway(
     session: Session,
     branch_code: str,
@@ -131,6 +150,9 @@ def role_pathway(
         select(Entity).where(Entity.kind == EntityKind.role, Entity.key == role_key)
     )
     if role is None:
+        raise LookupError(f"unknown role {role_key!r}")
+
+    if _role_hidden(session, branch.id, role.id):
         raise LookupError(f"unknown role {role_key!r}")
 
     cohort_ids = _cohort_stmt(branch.id, role.id, verified_only).scalar_subquery()
@@ -277,13 +299,16 @@ def role_pathway(
 
 
 def list_roles(session: Session, branch_code: str) -> list[RoleSummary]:
-    """Roles with at least one job event in the branch; people hidden below K_MIN."""
+    """Roles with >= K_MIN people or a public_campus holder; people hidden below K_MIN."""
     branch = _branch(session, branch_code)
     rows = session.execute(
         select(
             Entity.key,
             Entity.name,
             func.count(distinct(Event.person_id)).label("people"),
+            func.count(distinct(Event.person_id))
+            .filter(Person.visibility == Visibility.public_campus)
+            .label("public_people"),
         )
         .join(Entity, Entity.id == Event.entity_id)
         .join(Person, Person.id == Event.person_id)
@@ -296,7 +321,8 @@ def list_roles(session: Session, branch_code: str) -> list[RoleSummary]:
     ).all()
     summaries = [
         RoleSummary(key=k, name=n, people=p if p >= settings.k_min else None)
-        for k, n, p in rows
+        for k, n, p, pub in rows
+        if p >= settings.k_min or pub > 0
     ]
     summaries.sort(key=lambda r: (r.people is None, -(r.people or 0), r.name))
     return summaries

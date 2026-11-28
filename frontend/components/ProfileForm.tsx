@@ -12,6 +12,7 @@ import { BRANCHES } from "@/lib/branches";
 
 export const REQUIRED_CONSENT =
   "Store my profile so juniors can learn from my path (required)";
+export const ADULT_ATTESTATION = "I am 18 or older";
 export const LISTING_CONSENT =
   "Show my name on seniors lists and Path Twins (you can turn this off any time)";
 
@@ -27,11 +28,12 @@ export function ProfileForm() {
   const [visibility, setVisibility] = useState<Visibility>("aggregate_only");
   const [storage, setStorage] = useState(false);
   const [listing, setListing] = useState(false);
+  const [adult, setAdult] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const canSubmit =
-    storage && (visibility !== "public_campus" || listing) && !busy;
+    storage && adult && (visibility !== "public_campus" || listing) && !busy;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -49,6 +51,7 @@ export function ProfileForm() {
         branch_code: branch,
         visibility,
         consent_profile_storage: true,
+        confirm_adult: true,
         consent_public_listing: listing,
       });
       router.refresh();
@@ -109,7 +112,11 @@ export function ProfileForm() {
         <select
           id="visibility"
           value={visibility}
-          onChange={(e) => setVisibility(e.target.value as Visibility)}
+          onChange={(e) => {
+            const v = e.target.value as Visibility;
+            setVisibility(v);
+            if (v !== "public_campus") setListing(false);
+          }}
           className={INPUT}
         >
           <option value="aggregate_only">Counted anonymously only</option>
@@ -130,10 +137,20 @@ export function ProfileForm() {
           <input
             type="checkbox"
             checked={listing}
+            disabled={visibility !== "public_campus"}
             onChange={(e) => setListing(e.target.checked)}
             className={CHECK}
           />
           <span>{LISTING_CONSENT}</span>
+        </label>
+        <label className={CHECK_ROW}>
+          <input
+            type="checkbox"
+            checked={adult}
+            onChange={(e) => setAdult(e.target.checked)}
+            className={CHECK}
+          />
+          <span>{ADULT_ATTESTATION}</span>
         </label>
       </div>
       {error && (

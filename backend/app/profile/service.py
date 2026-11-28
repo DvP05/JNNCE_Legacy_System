@@ -51,7 +51,12 @@ def _grant(session: Session, account: Account, person: Person, purpose: ConsentP
 
 
 def create_profile(session: Session, account: Account, payload: ProfileCreate) -> Person:
-    if account.person_id is not None:
+    # Lock the account row so concurrent creates serialise (second gets 409, no orphan Person).
+    locked = session.scalar(
+        select(Account).where(Account.id == account.id).with_for_update()
+    )
+    session.refresh(locked)
+    if locked.person_id is not None:
         raise ProfileError(409, "profile already exists")
     public = payload.visibility == Visibility.public_campus
     if public and not payload.consent_public_listing:
@@ -69,6 +74,7 @@ def create_profile(session: Session, account: Account, payload: ProfileCreate) -
     session.add(person)
     session.flush()
     account.person_id = person.id
+    account.adult_attested_at = datetime.now(UTC)
     _grant(session, account, person, ConsentPurpose.profile_storage)
     if public:
         _grant(session, account, person, ConsentPurpose.public_campus_listing)

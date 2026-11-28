@@ -50,6 +50,7 @@ test("sign in, build a profile and timeline, export, erase", async ({
     )
     .first()
     .check();
+  await page.getByLabel("I am 18 or older").check();
   await page.getByRole("button", { name: "Create my profile" }).click();
   await expect(
     page.getByRole("heading", { name: "E2E Tester" }),

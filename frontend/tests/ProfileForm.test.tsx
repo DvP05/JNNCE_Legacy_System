@@ -12,6 +12,7 @@ import { ProfileForm, VisibilitySwitch } from "@/components/ProfileForm";
 import { ApiError, createProfile, updateProfile } from "@/lib/api";
 
 const REQUIRED = "Store my profile so juniors can learn from my path (required)";
+const ADULT = "I am 18 or older";
 const OPTIONAL =
   "Show my name on seniors lists and Path Twins (you can turn this off any time)";
 
@@ -33,12 +34,28 @@ describe("ProfileForm", () => {
     const submit = screen.getByRole("button", { name: "Create my profile" });
     expect(submit).toBeDisabled();
     fireEvent.click(screen.getByLabelText(REQUIRED));
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(ADULT));
     expect(submit).toBeEnabled();
+  });
+
+  it("disables the listing checkbox unless public is chosen", () => {
+    render(<ProfileForm />);
+    const listing = screen.getByLabelText(OPTIONAL);
+    expect(listing).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Visibility"), { target: { value: "public_campus" } });
+    expect(listing).toBeEnabled();
+    fireEvent.click(listing);
+    expect(listing).toBeChecked();
+    fireEvent.change(screen.getByLabelText("Visibility"), { target: { value: "aggregate_only" } });
+    expect(listing).toBeDisabled();
+    expect(listing).not.toBeChecked();
   });
 
   it("disables submit for public without the listing consent", () => {
     render(<ProfileForm />);
     fireEvent.click(screen.getByLabelText(REQUIRED));
+    fireEvent.click(screen.getByLabelText(ADULT));
     fireEvent.change(screen.getByLabelText("Visibility"), {
       target: { value: "public_campus" },
     });
@@ -54,6 +71,7 @@ describe("ProfileForm", () => {
     fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Asha K" } });
     fireEvent.change(screen.getByLabelText("Batch year"), { target: { value: "2024" } });
     fireEvent.click(screen.getByLabelText(REQUIRED));
+    fireEvent.click(screen.getByLabelText(ADULT));
     fireEvent.click(screen.getByRole("button", { name: "Create my profile" }));
     await waitFor(() => expect(router.refresh).toHaveBeenCalled());
     expect(createProfile).toHaveBeenCalledWith({
@@ -62,6 +80,7 @@ describe("ProfileForm", () => {
       branch_code: "CSE",
       visibility: "aggregate_only",
       consent_profile_storage: true,
+      confirm_adult: true,
       consent_public_listing: false,
     });
   });
@@ -72,6 +91,7 @@ describe("ProfileForm", () => {
     fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Asha K" } });
     fireEvent.change(screen.getByLabelText("Batch year"), { target: { value: "2024" } });
     fireEvent.click(screen.getByLabelText(REQUIRED));
+    fireEvent.click(screen.getByLabelText(ADULT));
     fireEvent.click(screen.getByRole("button", { name: "Create my profile" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("unknown branch");
   });

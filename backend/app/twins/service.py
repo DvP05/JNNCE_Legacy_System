@@ -205,7 +205,13 @@ def path_twins(
             label = latest_outcome_label(session, c.person_id)
             if label is not None:
                 counts[label] += 1
-        dist = dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+        # Min-cell: labels shared by < K_MIN people are folded into "Other paths",
+        # which is itself shown only when its total reaches K_MIN.
+        kept = {k: v for k, v in counts.items() if v >= settings.k_min}
+        other = sum(v for v in counts.values() if v < settings.k_min)
+        if other >= settings.k_min:
+            kept["Other paths"] = other
+        dist = dict(sorted(kept.items(), key=lambda kv: (-kv[1], kv[0])))
 
     twins: list[Twin] = []
     for c in card_ranked:

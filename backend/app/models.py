@@ -228,6 +228,9 @@ class Account(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    adult_attested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 Index("uq_account_email_lower", func.lower(Account.email), unique=True)

@@ -52,8 +52,9 @@ export function DangerZone({ email }: { email: string }) {
       ) : (
         <div className="space-y-3 rounded-md border border-red-600 p-3">
           <p className="text-sm">
-            This permanently deletes your profile, timeline, consents and
-            account. It cannot be undone.
+            This permanently deletes your profile, timeline and account. A
+            record that you gave and withdrew consent is kept, without your
+            name or email.
           </p>
           <div>
             <label htmlFor="confirm_email" className="block text-sm font-medium">

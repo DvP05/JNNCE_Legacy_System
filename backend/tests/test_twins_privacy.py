@@ -98,3 +98,40 @@ def test_distribution_shown_when_hidden_remainder_large(session):
     assert res.suppressed is False
     assert sum(res.outcome_distribution.values()) == 10
     assert res.neighbourhood == 10
+
+
+def test_distribution_unique_other_outcome_never_shown(session):
+    b = _branch(session)
+    for i in range(9):
+        _candidate(session, b, f"H{i}", Visibility.aggregate_only)
+    p = _candidate(session, b, "Solo", Visibility.aggregate_only)
+    session.query(Event).filter(Event.person_id == p.id, Event.kind == EventKind.job).delete()
+    session.add(Event(person_id=p.id, kind=EventKind.other_outcome,
+                      title="Founder, Shetty Robotics", start_date=date(2023, 1, 1)))
+    session.flush()
+    res = path_twins(session, _q())
+    assert res.neighbourhood == 10
+    assert "Founder, Shetty Robotics" not in res.model_dump_json()
+    assert res.outcome_distribution == {"Data Analyst": 9}
+
+
+def test_distribution_other_paths_only_when_total_reaches_k(session):
+    b = _branch(session)
+    for i in range(5):
+        _candidate(session, b, f"H{i}", Visibility.aggregate_only)
+    # 5 people with distinct rare labels -> folded total 5 -> shown
+    for i in range(5):
+        _candidate(session, b, f"R{i}", Visibility.aggregate_only, label=f"Rare Role {i}")
+    res = path_twins(session, _q())
+    assert res.outcome_distribution == {"Data Analyst": 5, "Other paths": 5}
+    assert "Rare Role" not in res.model_dump_json()
+
+
+def test_distribution_other_paths_omitted_below_k(session):
+    b = _branch(session)
+    for i in range(6):
+        _candidate(session, b, f"H{i}", Visibility.aggregate_only)
+    for i in range(4):
+        _candidate(session, b, f"R{i}", Visibility.aggregate_only, label=f"Rare Role {i}")
+    res = path_twins(session, _q())
+    assert res.outcome_distribution == {"Data Analyst": 6}

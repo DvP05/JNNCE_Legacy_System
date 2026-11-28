@@ -126,6 +126,8 @@ class AccountExport(BaseModel):
     email: str
     role: str
     created_at: datetime
+    last_login_at: datetime | None = None
+    adult_attested_at: datetime | None = None
 
 
 class ExportOut(BaseModel):
@@ -149,7 +151,12 @@ def export(
     )
     response.headers["Content-Disposition"] = 'attachment; filename="legacy-export.json"'
     return ExportOut(
-        account=AccountExport(email=account.email, role=account.role.value, created_at=account.created_at),
+        account=AccountExport(
+            email=account.email, role=account.role.value,
+            created_at=account.created_at,
+            last_login_at=account.last_login_at,
+            adult_attested_at=account.adult_attested_at,
+        ),
         person=person_out(session, person) if person else None,
         events=events,
         consents=[

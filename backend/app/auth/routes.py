@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, select
@@ -40,7 +40,7 @@ def request_link(
     email = tokens.normalize_email(body.email)
     raw = tokens.issue_token(session, email)
     if raw is not None:
-        link = f"{settings.public_base_url}/auth/verify?token={raw}"
+        link = f"{settings.public_base_url}/auth/verify#token={raw}"
         sender.send(
             email,
             "Your JNNCE Legacy sign-in link",
@@ -58,9 +58,9 @@ def _mask(email: str) -> str:
     return f"{local[0] if len(local) > 1 else ''}{'***' if len(local) > 1 else '*'}@{domain}"
 
 
-@router.get("/auth/preview")
-def preview(token: str = Query(...), session: Session = Depends(get_session)):
-    email = tokens.peek_token(session, token)
+@router.post("/auth/preview")
+def preview(body: VerifyBody, session: Session = Depends(get_session)):
+    email = tokens.peek_token(session, body.token)
     if email is None:
         return JSONResponse({"detail": "link invalid or expired"}, status_code=400)
     return {"email_masked": _mask(email)}

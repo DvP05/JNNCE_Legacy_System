@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { OUTBOX_DIR } from "./outbox";
 
-const LINK_RE = /https?:\/\/\S+\/auth\/verify\?token=[\w-]+/;
+const LINK_RE = /https?:\/\/\S+\/auth\/verify#token=[\w-]+/;
 
 function newestLink(email: string): string | null {
   if (!fs.existsSync(OUTBOX_DIR)) return null;

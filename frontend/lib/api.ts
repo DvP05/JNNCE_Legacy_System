@@ -112,6 +112,7 @@ export type ProfileCreate = {
   branch_code: string;
   visibility: Visibility;
   consent_profile_storage: true;
+  confirm_adult: true;
   consent_public_listing?: boolean;
 };
 
@@ -201,7 +202,7 @@ export async function requestLink(email: string): Promise<void> {
 }
 
 export function previewLink(token: string): Promise<{ email_masked: string }> {
-  return request(`/api/auth/preview?token=${encodeURIComponent(token)}`);
+  return postJson("/api/auth/preview", { token });
 }
 
 export function verifyLink(token: string): Promise<{ redirect: string }> {
@@ -252,16 +253,13 @@ export async function exportData(): Promise<void> {
   });
   if (!res.ok) throw await parseError(res);
   const url = URL.createObjectURL(await res.blob());
-  try {
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "legacy-export.json";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "legacy-export.json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export async function deleteAccount(confirmEmail: string): Promise<void> {

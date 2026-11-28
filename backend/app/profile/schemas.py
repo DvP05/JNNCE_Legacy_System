@@ -42,6 +42,7 @@ class ProfileCreate(BaseModel):
     branch_code: str
     visibility: Visibility
     consent_profile_storage: Literal[True]
+    confirm_adult: Literal[True]
     consent_public_listing: bool = False
 
 

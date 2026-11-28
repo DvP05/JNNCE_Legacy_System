@@ -240,3 +240,25 @@ def test_list_roles_hides_small_counts(session):
     ]
     with pytest.raises(LookupError):
         list_roles(session, "XXX")
+
+
+def test_list_roles_hides_small_all_private_role_and_pathway_404(session):
+    b = make_branch(session)
+    for i in range(5):
+        add_job(session, make_person(session, b, f"P{i}"), "Software Engineer")
+    solo = make_person(session, b, "Solo", Visibility.aggregate_only)
+    add_job(session, solo, "Founder, Shetty Robotics")
+    pair = [
+        make_person(session, b, "Pub", Visibility.public_campus),
+        make_person(session, b, "Priv", Visibility.aggregate_only),
+    ]
+    for p in pair:
+        add_job(session, p, "Data Scientist")
+    session.flush()
+    roles = {r.name: r.people for r in list_roles(session, "CSE")}
+    assert "Founder, Shetty Robotics" not in roles
+    assert roles["Software Engineer"] == 5
+    assert roles["Data Scientist"] is None
+    with pytest.raises(LookupError):
+        role_pathway(session, "CSE", "founder-shetty-robotics")
+    assert role_pathway(session, "CSE", "data-scientist").suppressed is True

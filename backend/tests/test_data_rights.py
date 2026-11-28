@@ -24,7 +24,9 @@ def test_export_contains_everything(member_client, make_member_client, session):
     body = r.json()
     assert set(body) == {"account", "person", "events", "consents"}
     assert body["account"]["email"] == "member@example.com"
-    assert set(body["account"]) == {"email", "role", "created_at"}
+    assert set(body["account"]) == {"email", "role", "created_at", "last_login_at", "adult_attested_at"}
+    assert body["account"]["adult_attested_at"] is not None
+    assert body["account"]["last_login_at"] is not None
     assert body["person"]["display_name"] == "Asha Rao"
     assert len(body["events"]) == 2
     assert len(body["consents"]) >= 1

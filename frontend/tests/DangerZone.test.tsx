@@ -26,6 +26,16 @@ describe("DangerZone", () => {
     await waitFor(() => expect(exportData).toHaveBeenCalled());
   });
 
+  it("states what is kept after deletion", () => {
+    render(<DangerZone email="a@b.com" />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete my profile and data" }));
+    expect(
+      screen.getByText(
+        "This permanently deletes your profile, timeline and account. A record that you gave and withdrew consent is kept, without your name or email.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("confirm stays disabled until the email matches exactly", () => {
     render(<DangerZone email="a@b.com" />);
     expect(screen.queryByRole("button", { name: /Delete everything/ })).toBeNull();

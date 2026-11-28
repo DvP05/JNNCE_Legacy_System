@@ -50,7 +50,7 @@ def test_email_body_and_subject(client, outbox):
     to, subject, body = outbox.sent[0]
     assert subject == "Your JNNCE Legacy sign-in link"
     assert "This link expires in 15 minutes." in body
-    assert f"{settings.public_base_url}/auth/verify?token=" in body
+    assert f"{settings.public_base_url}/auth/verify#token=" in body
 
 
 def test_link_rate_limited(client, outbox):
@@ -197,26 +197,26 @@ def test_cors_uses_settings_and_credentials(client):
 def test_preview_does_not_consume(client, outbox):
     client.post("/api/auth/request-link", json={"email": "d@example.com"})
     t = _token_from(outbox)
-    assert client.get(f"/api/auth/preview?token={t}").status_code == 200
-    assert client.get(f"/api/auth/preview?token={t}").status_code == 200
+    assert client.post("/api/auth/preview", json={"token": t}).status_code == 200
+    assert client.post("/api/auth/preview", json={"token": t}).status_code == 200
     assert _verify(client, t).status_code == 200
 
 
 def test_preview_invalid_400(client):
-    r = client.get("/api/auth/preview?token=nope")
+    r = client.post("/api/auth/preview", json={"token": "nope"})
     assert r.status_code == 400
     assert r.json() == {"detail": "link invalid or expired"}
 
 
 def test_preview_masks_email(client, outbox):
     client.post("/api/auth/request-link", json={"email": "darshan@example.com"})
-    r = client.get(f"/api/auth/preview?token={_token_from(outbox)}")
+    r = client.post("/api/auth/preview", json={"token": _token_from(outbox)})
     assert r.json() == {"email_masked": "d***@example.com"}
     client.cookies.clear()
     session_free = Recorder()
     client.app.dependency_overrides[get_email_sender] = lambda: session_free
     client.post("/api/auth/request-link", json={"email": "x@example.com"})
-    r = client.get(f"/api/auth/preview?token={_token_from(session_free)}")
+    r = client.post("/api/auth/preview", json={"token": _token_from(session_free)})
     assert r.json() == {"email_masked": "*@example.com"}
 
 

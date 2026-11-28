@@ -10,6 +10,7 @@ BODY = {
     "branch_code": "CSE",
     "visibility": "public_campus",
     "consent_profile_storage": True,
+    "confirm_adult": True,
     "consent_public_listing": True,
 }
 
@@ -121,3 +122,31 @@ def test_profile_endpoints_require_login(client):
     assert client.post("/api/me/profile", json=BODY, headers=h).status_code == 401
     assert client.patch("/api/me/profile", json={}, headers=h).status_code == 401
     assert client.get("/api/me/consents").status_code == 401
+
+
+def test_confirm_adult_required(member_client, session):
+    _branch(session)
+    session.commit()
+    body = {k: v for k, v in BODY.items() if k != "confirm_adult"}
+    assert member_client.post("/api/me/profile", json=body).status_code == 422
+    assert member_client.post("/api/me/profile", json={**BODY, "confirm_adult": False}).status_code == 422
+    assert session.query(Person).count() == 0
+
+
+def test_create_sets_adult_attested_at(member_client, session):
+    from app.models import Account
+
+    _branch(session)
+    session.commit()
+    assert member_client.post("/api/me/profile", json=BODY).status_code == 201
+    session.expire_all()
+    acc = session.query(Account).one()
+    assert acc.adult_attested_at is not None
+
+
+def test_concurrent_create_second_is_409(member_client, session):
+    _branch(session)
+    session.commit()
+    assert member_client.post("/api/me/profile", json=BODY).status_code == 201
+    assert member_client.post("/api/me/profile", json=BODY).status_code == 409
+    assert session.query(Person).count() == 1

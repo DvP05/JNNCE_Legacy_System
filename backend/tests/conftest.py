@@ -67,7 +67,7 @@ class Recorder:
 
 
 def token_from(rec: Recorder) -> str:
-    m = re.search(r"/auth/verify\?token=([\w-]+)", rec.sent[-1][2])
+    m = re.search(r"/auth/verify#token=([\w-]+)", rec.sent[-1][2])
     assert m
     return m.group(1)
 
