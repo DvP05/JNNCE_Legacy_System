@@ -46,6 +46,25 @@ describe("VerifyLink", () => {
     expect(screen.getByRole("link", { name: "Request a new link" })).toHaveAttribute("href", "/login");
   });
 
+  it.each([
+    ["//evil.com", "/"],
+    ["https://evil.com", "/"],
+    ["/\\evil.com", "/"],
+    ["/me", "/me"],
+  ])("redirect %s goes to %s", async (redirect, expected) => {
+    vi.mocked(previewLink).mockResolvedValue({ email_masked: "d***@example.com" });
+    vi.mocked(verifyLink).mockResolvedValue({ redirect });
+    render(<VerifyLink token="tok" />);
+    fireEvent.click(await screen.findByRole("button", { name: /Continue as/ }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expected));
+  });
+
+  it("empty token goes straight to invalid without calling preview", async () => {
+    render(<VerifyLink token="" />);
+    expect(await screen.findByText(INVALID)).toBeInTheDocument();
+    expect(previewLink).not.toHaveBeenCalled();
+  });
+
   it("shows invalid-link copy when verify returns 400", async () => {
     vi.mocked(previewLink).mockResolvedValue({ email_masked: "d***@example.com" });
     vi.mocked(verifyLink).mockRejectedValue(new ApiError(400, "link invalid or expired"));

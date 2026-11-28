@@ -10,12 +10,20 @@ type State =
   | { kind: "ready"; email: string }
   | { kind: "invalid" };
 
+// Only same-site absolute paths; anything else (//host, scheme:, backslashes) goes home.
+function safeRedirect(target: string): string {
+  return /^\/(?!\/)/.test(target) && !target.includes("\\") ? target : "/";
+}
+
 export function VerifyLink({ token }: { token: string }) {
   const router = useRouter();
-  const [state, setState] = useState<State>({ kind: "loading" });
+  const [state, setState] = useState<State>(
+    token ? { kind: "loading" } : { kind: "invalid" },
+  );
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (!token) return;
     let cancelled = false;
     previewLink(token).then(
       (r) => !cancelled && setState({ kind: "ready", email: r.email_masked }),
@@ -30,7 +38,7 @@ export function VerifyLink({ token }: { token: string }) {
     setBusy(true);
     try {
       const { redirect } = await verifyLink(token);
-      router.replace(redirect);
+      router.replace(safeRedirect(redirect));
       router.refresh();
     } catch {
       setState({ kind: "invalid" });

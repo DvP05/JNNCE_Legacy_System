@@ -162,7 +162,7 @@ export async function parseError(res: Response): Promise<ApiError> {
       detail = body.detail;
     } else if (Array.isArray(body?.detail)) {
       const msgs = body.detail
-        .map((d: { msg?: string }) => d?.msg)
+        .map((d: { msg?: string }) => d?.msg?.replace(/^Value error, /, ""))
         .filter(Boolean);
       if (msgs.length > 0) detail = msgs.join("; ");
     }
@@ -210,4 +210,69 @@ export function verifyLink(token: string): Promise<{ redirect: string }> {
 
 export async function logout(): Promise<void> {
   await request("/api/auth/logout", { method: "POST" });
+}
+
+export function createProfile(body: ProfileCreate): Promise<PersonOut> {
+  return postJson("/api/me/profile", body);
+}
+
+export function updateProfile(body: ProfilePatch): Promise<PersonOut> {
+  return request("/api/me/profile", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function listEvents(): Promise<EventOut[]> {
+  return request("/api/me/events");
+}
+
+export function addEvent(body: EventIn): Promise<EventOut> {
+  return postJson("/api/me/events", body);
+}
+
+export function updateEvent(id: number, body: EventIn): Promise<EventOut> {
+  return request(`/api/me/events/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteEvent(id: number): Promise<void> {
+  await request(`/api/me/events/${id}`, { method: "DELETE" });
+}
+
+/** Fetches the user's data export and saves it as legacy-export.json. */
+export async function exportData(): Promise<void> {
+  const res = await fetch("/api/me/export", {
+    cache: "no-store",
+    credentials: "same-origin",
+  });
+  if (!res.ok) throw await parseError(res);
+  const url = URL.createObjectURL(await res.blob());
+  try {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "legacy-export.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export async function deleteAccount(confirmEmail: string): Promise<void> {
+  await request("/api/me", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm: confirmEmail }),
+  });
+}
+
+/** Human-readable message for an unknown thrown value (API detail when available). */
+export function errorMessage(e: unknown, fallback: string): string {
+  return e instanceof ApiError && e.detail ? e.detail : fallback;
 }

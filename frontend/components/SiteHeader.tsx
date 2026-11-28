@@ -18,6 +18,7 @@ export async function SiteHeader() {
         <nav className="flex gap-4 text-sm">
           <Link href="/roles">Roles</Link>
           <Link href="/twins">Path Twins</Link>
+          {me && <Link href="/me">My profile</Link>}
         </nav>
         <div className="ml-auto flex min-w-0 items-center gap-2 text-sm">
           {me ? (
