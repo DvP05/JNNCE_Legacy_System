@@ -4,8 +4,22 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Account, Branch, Consent, ConsentPurpose, Person, Visibility
-from app.profile.schemas import ProfileCreate, ProfilePatch
+from app.entities import resolve_entity
+from app.models import (
+    Account,
+    Branch,
+    Consent,
+    ConsentPurpose,
+    Entity,
+    EntityKind,
+    Event,
+    EventKind,
+    EventSkill,
+    Person,
+    Verification,
+    Visibility,
+)
+from app.profile.schemas import EventIn, EventOut, ProfileCreate, ProfilePatch
 
 
 class ProfileError(Exception):
@@ -88,3 +102,120 @@ def list_consents(session: Session, account: Account) -> list[Consent]:
             select(Consent).where(Consent.account_id == account.id).order_by(Consent.id)
         )
     )
+
+
+_ENTITY_KIND = {
+    EventKind.course: EntityKind.course,
+    EventKind.project: EntityKind.project_domain,
+    EventKind.internship: EntityKind.company,
+    EventKind.job: EntityKind.role,
+    EventKind.honor: EntityKind.honor_type,
+    EventKind.certification: EntityKind.certification,
+    EventKind.higher_study: EntityKind.program,
+}
+
+
+def _person(session: Session, account: Account) -> Person:
+    person = session.get(Person, account.person_id) if account.person_id else None
+    if person is None:
+        raise ProfileError(409, "create your profile first")
+    return person
+
+
+def _own_event(session: Session, account: Account, event_id: int) -> Event:
+    person = _person(session, account)
+    ev = session.get(Event, event_id)
+    if ev is None or ev.person_id != person.id:
+        raise ProfileError(404, "event not found")
+    return ev
+
+
+def _apply(session: Session, ev: Event, payload: EventIn) -> None:
+    kind = payload.kind
+    title = payload.title
+    entity_id = org_id = None
+    if kind == EventKind.internship:
+        company = resolve_entity(session, EntityKind.company, payload.org_name)
+        entity_id = org_id = company.id
+        title = payload.title or payload.name
+    elif kind != EventKind.other_outcome:
+        entity_id = resolve_entity(session, _ENTITY_KIND[kind], payload.name).id
+        if kind == EventKind.job:
+            org_id = resolve_entity(session, EntityKind.company, payload.org_name).id
+    skill_ids = list(
+        dict.fromkeys(resolve_entity(session, EntityKind.skill, r).id for r in payload.skills)
+    )
+    ev.kind = kind
+    ev.title = title
+    ev.entity_id = entity_id
+    ev.org_entity_id = org_id
+    ev.semester = payload.semester
+    ev.start_date = payload.start_date
+    ev.end_date = payload.end_date
+    ev.channel = payload.channel
+    ev.verification = Verification.self_reported
+    session.add(ev)
+    session.flush()
+    session.query(EventSkill).filter(EventSkill.event_id == ev.id).delete()
+    for sid in skill_ids:
+        session.add(EventSkill(event_id=ev.id, entity_id=sid))
+    session.flush()
+
+
+def event_out(session: Session, ev: Event) -> EventOut:
+    def ent_name(eid: int | None) -> str | None:
+        return session.scalar(select(Entity.name).where(Entity.id == eid)) if eid else None
+
+    name = ent_name(ev.entity_id)
+    if ev.kind == EventKind.internship:
+        name = ev.title
+    skills = sorted(
+        session.scalars(
+            select(Entity.name)
+            .join(EventSkill, EventSkill.entity_id == Entity.id)
+            .where(EventSkill.event_id == ev.id)
+        )
+    )
+    return EventOut(
+        id=ev.id,
+        kind=ev.kind,
+        name=name,
+        org_name=ent_name(ev.org_entity_id),
+        title=ev.title,
+        semester=ev.semester,
+        start_date=ev.start_date,
+        end_date=ev.end_date,
+        skills=skills,
+        channel=ev.channel,
+        verification=ev.verification,
+    )
+
+
+def list_events(session: Session, account: Account) -> list[Event]:
+    person = _person(session, account)
+    return list(
+        session.scalars(
+            select(Event)
+            .where(Event.person_id == person.id)
+            .order_by(Event.semester.asc().nulls_last(), Event.start_date.asc().nulls_last(), Event.id)
+        )
+    )
+
+
+def create_event(session: Session, account: Account, payload: EventIn) -> Event:
+    person = _person(session, account)
+    ev = Event(person_id=person.id, kind=payload.kind)
+    _apply(session, ev, payload)
+    return ev
+
+
+def replace_event(session: Session, account: Account, event_id: int, payload: EventIn) -> Event:
+    ev = _own_event(session, account, event_id)
+    _apply(session, ev, payload)
+    return ev
+
+
+def delete_event(session: Session, account: Account, event_id: int) -> None:
+    ev = _own_event(session, account, event_id)
+    session.delete(ev)
+    session.flush()
