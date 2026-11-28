@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getRoles } from "@/lib/api";
+import { getRoles } from "@/lib/session";
 
 export default async function RolesPage() {
   const roles = await getRoles("CSE");

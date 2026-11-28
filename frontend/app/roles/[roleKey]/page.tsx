@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PatternList } from "@/components/PatternList";
 import { SuppressedNotice } from "@/components/SuppressedNotice";
-import { ApiError, getPathway, type PathwayResult } from "@/lib/api";
+import { ApiError, type PathwayResult } from "@/lib/api";
+import { getPathway } from "@/lib/session";
 
 export default async function RolePathwayPage({
   params,
