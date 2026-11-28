@@ -124,8 +124,8 @@ def _person(session: Session, account: Account) -> Person:
 
 def _own_event(session: Session, account: Account, event_id: int) -> Event:
     person = _person(session, account)
-    ev = session.get(Event, event_id)
-    if ev is None or ev.person_id != person.id:
+    ev = session.scalar(select(Event).where(Event.id == event_id, Event.person_id == person.id))
+    if ev is None:
         raise ProfileError(404, "event not found")
     return ev
 

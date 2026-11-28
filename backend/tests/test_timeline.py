@@ -185,3 +185,38 @@ def test_user_event_feeds_twins(member_client, session):
         session, TwinQuery(branch_code="CSE", semester=5, items=["Machine Learning"])
     )
     assert BODY["display_name"] in [x.label for x in t.twins]
+
+
+def test_punctuation_only_name_422(member_client, session):
+    _profile(member_client, session)
+    for bad in ("!!!", "---", "  ...  "):
+        r = member_client.post("/api/me/events", json={"kind": "course", "name": bad})
+        assert r.status_code == 422
+
+
+def test_punctuation_only_org_422(member_client, session):
+    _profile(member_client, session)
+    r = member_client.post(
+        "/api/me/events", json={"kind": "job", "name": "Dev", "org_name": "!!!"}
+    )
+    assert r.status_code == 422
+
+
+def test_punctuation_only_skill_422(member_client, session):
+    _profile(member_client, session)
+    r = member_client.post(
+        "/api/me/events", json={"kind": "project", "name": "Web", "skills": ["Python", "..."]}
+    )
+    assert r.status_code == 422
+
+
+def test_irrelevant_fields_rejected(member_client, session):
+    _profile(member_client, session)
+    r = member_client.post(
+        "/api/me/events", json={"kind": "course", "name": "X", "org_name": "Acme"}
+    )
+    assert r.status_code == 422
+    r = member_client.post(
+        "/api/me/events", json={"kind": "other_outcome", "title": "T", "name": "X"}
+    )
+    assert r.status_code == 422

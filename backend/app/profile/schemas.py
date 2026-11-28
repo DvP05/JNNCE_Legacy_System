@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy.orm import Session
 
+from app.entities import normalize_key
 from app.models import (
     OUTCOME_KINDS,
     Branch,
@@ -77,6 +78,19 @@ class EventIn(BaseModel):
 
     @model_validator(mode="after")
     def _check(self) -> "EventIn":
+        for label, raw in (
+            [("name", self.name), ("org_name", self.org_name)]
+            + [("skills", sk) for sk in self.skills]
+        ):
+            if raw is not None:
+                try:
+                    normalize_key(raw)
+                except ValueError:
+                    raise ValueError(f"{label} must contain letters or digits") from None
+        if self.org_name and self.kind not in (EventKind.internship, EventKind.job):
+            raise ValueError("org_name is only allowed for internship and job")
+        if self.kind == EventKind.other_outcome and self.name:
+            raise ValueError("name is not allowed for other_outcome")
         if self.kind == EventKind.other_outcome:
             if not self.title:
                 raise ValueError("title is required for other_outcome")
