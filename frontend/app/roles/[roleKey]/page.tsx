@@ -26,10 +26,14 @@ export default async function RolePathwayPage({
   const toggleHref = verifiedOnly
     ? `/roles/${roleKey}`
     : `/roles/${roleKey}?verified=1`;
+  const h = data.hidden_rows ?? {};
   const hasEntry =
     data.entry_channels.length > 0 ||
     data.company_segments.length > 0 ||
-    data.ppo_companies.length > 0;
+    data.ppo_companies.length > 0 ||
+    (h.entry_channels ?? 0) > 0 ||
+    (h.company_segments ?? 0) > 0 ||
+    (h.ppo_companies ?? 0) > 0;
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-8 px-4 py-8">
@@ -39,7 +43,7 @@ export default async function RolePathwayPage({
         </Link>
         <h1 className="mt-2 break-words text-2xl font-bold">{data.role_name}</h1>
         <p className="mt-1 text-muted-foreground">
-          {data.suppressed
+          {data.cohort_size === null
             ? "Based on fewer than 5 seniors"
             : `Based on ${data.cohort_size} seniors`}
         </p>
@@ -61,19 +65,19 @@ export default async function RolePathwayPage({
           {hasEntry && (
             <section className="space-y-6">
               <h2 className="text-lg font-semibold">How they got in</h2>
-              <PatternList title="Entry channels" rows={data.entry_channels} as="h3" />
-              <PatternList title="Company types" rows={data.company_segments} as="h3" />
+              <PatternList title="Entry channels" rows={data.entry_channels} hidden={h.entry_channels ?? 0} as="h3" />
+              <PatternList title="Company types" rows={data.company_segments} hidden={h.company_segments ?? 0} as="h3" />
               <PatternList
                 title="Internships that became offers"
-                rows={data.ppo_companies}
+                rows={data.ppo_companies} hidden={h.ppo_companies ?? 0}
                 as="h3"
               />
             </section>
           )}
-          <PatternList title="Courses" rows={data.courses} />
-          <PatternList title="Internships" rows={data.internships} />
-          <PatternList title="Skills" rows={data.skills} />
-          <PatternList title="Project domains" rows={data.project_domains} />
+          <PatternList title="Courses" rows={data.courses} hidden={h.courses ?? 0} />
+          <PatternList title="Internships" rows={data.internships} hidden={h.internships ?? 0} />
+          <PatternList title="Skills" rows={data.skills} hidden={h.skills ?? 0} />
+          <PatternList title="Project domains" rows={data.project_domains} hidden={h.project_domains ?? 0} />
 
           {data.seniors.length > 0 && (
             <section>

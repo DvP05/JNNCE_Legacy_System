@@ -19,7 +19,7 @@ export type PathwayResult = {
   branch_code: string;
   role_key: string;
   role_name: string;
-  cohort_size: number;
+  cohort_size: number | null;
   suppressed: boolean;
   verified_only: boolean;
   courses: PatternRow[];
@@ -29,6 +29,7 @@ export type PathwayResult = {
   entry_channels: PatternRow[];
   company_segments: PatternRow[];
   ppo_companies: PatternRow[];
+  hidden_rows: Record<string, number>;
   seniors: SeniorCard[];
 };
 
@@ -47,7 +48,7 @@ export type TwinQuery = {
 
 export type Twin = {
   label: string;
-  person_id: number | null;
+  person_id: number;
   batch_year: number;
   similarity: number;
   shared: string[];
@@ -61,6 +62,7 @@ export type TwinsResult = {
   unknown_items: string[];
   twins: Twin[];
   outcome_distribution: Record<string, number> | null;
+  neighbourhood: number | null;
   suppressed: boolean;
 };
 

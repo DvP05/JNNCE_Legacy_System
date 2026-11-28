@@ -1,12 +1,8 @@
 "use client";
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { ShareBar } from "@/components/ShareBar";
-import { SuppressedNotice } from "@/components/SuppressedNotice";
-import { TwinCard } from "@/components/TwinCard";
+import { TwinsResults } from "@/components/TwinsResults";
 import { ApiError, postTwins, type TwinsResult } from "@/lib/api";
-
-const K_MIN = 5;
 
 export default function TwinsPage() {
   const [semester, setSemester] = useState(5);
@@ -61,10 +57,6 @@ export default function TwinsPage() {
       setLoading(false);
     }
   }
-
-  const dist = result?.outcome_distribution
-    ? Object.entries(result.outcome_distribution).sort((a, b) => b[1] - a[1])
-    : [];
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-8 px-4 py-8">
@@ -143,47 +135,7 @@ export default function TwinsPage() {
         </p>
       )}
 
-      {result && !loading && (
-        <section className="space-y-6">
-          {result.unknown_items.length > 0 && (
-            <p className="break-words text-sm text-muted-foreground">
-              {`Not in our records yet: ${result.unknown_items.join(", ")}`}
-            </p>
-          )}
-          {result.suppressed ? (
-            <SuppressedNotice cohortSize={result.twins.length} kMin={K_MIN} />
-          ) : (
-            <>
-              {dist.length > 0 && (
-                <div>
-                  <h2 className="text-lg font-semibold">Where twins ended up</h2>
-                  <ul className="mt-2 space-y-3">
-                    {dist.map(([name, count]) => (
-                      <li key={name} className="min-w-0">
-                        <div className="break-words text-sm font-medium">
-                          {name}
-                        </div>
-                        <ShareBar
-                          people={count}
-                          share={count / result.twins.length}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <div>
-                <h2 className="text-lg font-semibold">Your twins</h2>
-                <ul className="mt-2 grid grid-cols-1 gap-3">
-                  {result.twins.map((t, i) => (
-                    <TwinCard key={`${t.label}-${i}`} twin={t} />
-                  ))}
-                </ul>
-              </div>
-            </>
-          )}
-        </section>
-      )}
+      {result && !loading && <TwinsResults result={result} />}
     </main>
   );
 }
