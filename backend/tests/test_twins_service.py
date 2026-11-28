@@ -117,14 +117,12 @@ def test_twins_next_steps_after_semester(session):
     assert res.twins[0].next_steps == ["Compilers Lab", "Cloud"]
 
 
-def test_twins_aggregate_only_anonymous(session):
+def test_twins_aggregate_only_absent(session):
     b = branch(session)
     a = person(session, b, "Secret Name", vis=Visibility.aggregate_only, batch=2021)
     course(session, a, "DBMS", 3)
     res = path_twins(session, q(["DBMS"]))
-    t = res.twins[0]
-    assert t.person_id is None
-    assert t.label.startswith("A ") and t.label == "A 2021 graduate"
+    assert res.twins == []
     assert "Secret Name" not in res.model_dump_json()
 
 
