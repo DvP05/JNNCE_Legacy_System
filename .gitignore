@@ -11,3 +11,6 @@ node_modules/
 .env
 .pgdata/
 .superpowers/
+
+backend/.outbox/
+backend/.outbox*/
