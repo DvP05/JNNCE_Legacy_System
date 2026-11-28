@@ -10,14 +10,8 @@ from app.auth.email import FileEmailSender, get_email_sender
 from app.config import Settings, settings
 from pydantic import ValidationError
 from app.models import Account, AccountRole, LoginToken
+from tests.conftest import Recorder, token_from as _token_from
 
-
-class Recorder:
-    def __init__(self) -> None:
-        self.sent: list[tuple[str, str, str]] = []
-
-    def send(self, to: str, subject: str, body: str) -> None:
-        self.sent.append((to, subject, body))
 
 
 @pytest.fixture
@@ -27,10 +21,6 @@ def outbox(client) -> Recorder:
     return rec
 
 
-def _token_from(rec: Recorder) -> str:
-    m = re.search(r"/auth/verify\?token=([\w-]+)", rec.sent[-1][2])
-    assert m
-    return m.group(1)
 
 
 def _verify(client, token):
