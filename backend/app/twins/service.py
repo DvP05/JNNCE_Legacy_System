@@ -63,7 +63,7 @@ def latest_outcome_label(session: Session, person_id: int) -> str | None:
     return _label(session, events[0]) if events else None
 
 
-def _resolve_items(session: Session, items: list[str]):
+def resolve_items(session: Session, items: list[str]):
     """Return (S entity ids, matched raw items, unknown raw items); never creates."""
     s_ids: set[int] = set()
     matched: list[str] = []
@@ -183,13 +183,19 @@ def path_twins(
     if branch is None:
         raise LookupError(f"unknown branch {q.branch_code!r}")
 
-    s_ids, matched, unknown = _resolve_items(session, q.items)
+    s_ids, matched, unknown = resolve_items(session, q.items)
     ranked, weight = _rank(session, branch.id, s_ids, q.semester, exclude_person_id)
 
     # Distribution over the wider neighbourhood (all visibilities), so it cannot be
     # differenced against the public-only cards.
     window = ranked[:DIST_NEIGHBOURHOOD]
-    suppressed = len(window) < settings.k_min
+    card_ranked = [c for c in ranked if c.public][: q.k]
+    card_ids = {c.person_id for c in card_ranked}
+    # Subtracting cards from the distribution must never expose a small hidden remainder.
+    hidden = sum(1 for c in window if c.person_id not in card_ids)
+    suppressed = len(window) < settings.k_min or not (
+        hidden == 0 or hidden >= settings.k_min
+    )
     dist: dict[str, int] | None = None
     neighbourhood: int | None = None
     if not suppressed:
@@ -202,7 +208,7 @@ def path_twins(
         dist = dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
 
     twins: list[Twin] = []
-    for c in [c for c in ranked if c.public][: q.k]:
+    for c in card_ranked:
         p = session.get(Person, c.person_id)
         names = {
             e.id: e.name

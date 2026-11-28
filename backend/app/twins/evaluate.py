@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import OUTCOME_KINDS, Branch, Entity, Event, EventSkill, Person
-from app.twins.service import _resolve_items, latest_outcome_label, rank_candidates
+from app.twins.service import resolve_items, latest_outcome_label, rank_candidates
 
 MAX_ITEMS = 50
 
@@ -91,7 +91,7 @@ def evaluate_twins(session: Session, branch_code: str, semester: int, k: int = 5
         if not items:
             continue
         n += 1
-        s_ids, _, _ = _resolve_items(session, items)
+        s_ids, _, _ = resolve_items(session, items)
         top = rank_candidates(session, branch.id, s_ids, semester, exclude_person_id=pid)[:k]
         votes = Counter(
             lbl for c in top if (lbl := latest_outcome_label(session, c.person_id)) is not None

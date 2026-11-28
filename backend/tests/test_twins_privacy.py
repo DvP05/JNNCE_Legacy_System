@@ -72,3 +72,29 @@ def test_distribution_suppressed_below_k_min(session):
     assert res.suppressed is True
     assert res.neighbourhood is None
     assert len(res.twins) == 4
+
+
+def test_distribution_suppressed_when_hidden_remainder_small(session):
+    b = _branch(session)
+    for i in range(5):
+        _candidate(session, b, f"P{i}", Visibility.public_campus)
+    for i in range(2):
+        _candidate(session, b, f"H{i}", Visibility.aggregate_only)
+    res = path_twins(session, _q(k=5))
+    assert len(res.twins) == 5
+    assert res.suppressed is True
+    assert res.outcome_distribution is None
+    assert res.neighbourhood is None
+
+
+def test_distribution_shown_when_hidden_remainder_large(session):
+    b = _branch(session)
+    for i in range(5):
+        _candidate(session, b, f"P{i}", Visibility.public_campus)
+    for i in range(5):
+        _candidate(session, b, f"H{i}", Visibility.aggregate_only)
+    res = path_twins(session, _q(k=5))
+    assert len(res.twins) == 5
+    assert res.suppressed is False
+    assert sum(res.outcome_distribution.values()) == 10
+    assert res.neighbourhood == 10
