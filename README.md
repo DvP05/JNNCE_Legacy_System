@@ -26,6 +26,8 @@ Prerequisites: Python 3.12 with [uv](https://docs.astral.sh/uv/), and Node 22+ (
 
 Note: every Python tool is run as `python -m ...` (for example `uv run python -m alembic`) because the `.exe` shims (`alembic.exe`, `uvicorn.exe`) can be blocked by Windows Application Control. The Docker path (`docker compose up -d db`) is provided but unverified, since Docker needs WSL.
 
+On Windows, if Application Control blocks psycopg's binary DLL, the backend automatically falls back to psycopg's pure-Python mode using pgserver's bundled libpq (`app/_pgdriver.py`); no setup needed.
+
 ### Backend (`backend/`)
 
 ```
