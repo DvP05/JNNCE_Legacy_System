@@ -25,3 +25,26 @@ class RiverResult(BaseModel):
     hidden_links: int
     suppressed: bool
     highlight_role_key: str | None
+
+
+class ConstellationNode(BaseModel):
+    id: str
+    kind: str
+    key: str
+    name: str
+    people: int
+    href: str | None = None
+
+
+class ConstellationEdge(BaseModel):
+    source: str
+    target: str
+    people: int
+
+
+class ConstellationResult(BaseModel):
+    branch_code: str
+    nodes: list[ConstellationNode]
+    edges: list[ConstellationEdge]
+    hidden_edges: int
+    suppressed: bool
