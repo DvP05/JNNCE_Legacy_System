@@ -11,6 +11,7 @@ describe("Field", () => {
     expect(document.getElementById(ids[0])).toHaveTextContent("Use your college email");
     expect(document.getElementById(ids[1])).toHaveTextContent("Enter an email");
     expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter an email");
   });
 
   it("omits aria-describedby when there is no hint or error", () => {

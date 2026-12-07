@@ -6,7 +6,7 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { getMe } from "@/lib/session";
 
 const navLink =
-  "inline-flex min-h-11 items-center rounded-md px-2.5 text-sm font-medium text-ink " +
+  "inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-md px-2.5 text-sm font-medium text-ink " +
   "transition-colors duration-150 hover:bg-paper-deep motion-reduce:transition-none";
 
 export async function SiteHeader() {
@@ -48,10 +48,10 @@ export async function SiteHeader() {
           {/* Search box slot — filled by the search task; intentionally empty for now. */}
           <div id="site-search-slot" data-slot="search" className="contents" />
 
-          <ThemeToggle className="hidden md:inline-flex" />
+          <ThemeToggle compact className="hidden md:inline-flex" />
 
           {me ? (
-            <div className="hidden min-w-0 items-center gap-2 md:flex">
+            <div className="hidden min-w-0 shrink-0 items-center gap-2 whitespace-nowrap md:flex">
               <span
                 className="hidden max-w-[22ch] truncate text-sm text-ink-muted xl:inline"
                 title={me.account.email}

@@ -30,6 +30,26 @@ describe("ThemeToggle", () => {
     expect(document.documentElement).not.toHaveClass("dark");
   });
 
+  it("announces the new theme in a polite live region after a change", () => {
+    const { container } = render(<ThemeToggle />);
+    const status = container.querySelector("[data-theme-announcer]")!;
+    expect(status).toHaveAttribute("aria-live", "polite");
+    // no status role: it would add a status landmark to every page
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(status).toHaveTextContent("");
+    fireEvent.click(screen.getByRole("button"));
+    expect(status).toHaveTextContent("Theme: Light");
+    fireEvent.click(screen.getByRole("button"));
+    expect(status).toHaveTextContent("Theme: Dark");
+  });
+
+  it("compact mode hides the prefix visually below lg but keeps it in the accessible name", () => {
+    render(<ThemeToggle compact />);
+    const btn = screen.getByRole("button", { name: "Theme: System" });
+    const prefix = Array.from(btn.querySelectorAll("span")).find((s) => s.textContent === "Theme:");
+    expect(prefix).toHaveClass("max-lg:sr-only");
+  });
+
   it("reads the stored choice on mount", () => {
     localStorage.setItem(THEME_KEY, "dark");
     render(<ThemeToggle />);

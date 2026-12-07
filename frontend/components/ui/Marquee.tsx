@@ -7,7 +7,8 @@ import { useReducedMotion } from "@/lib/motion";
 /**
  * Company/logo marquee with a visible Pause toggle. The list is rendered twice
  * (second copy inert + aria-hidden) and translated -50% for a seamless loop.
- * Pauses on hover/focus-within; under reduced motion it is a static wrapped list.
+ * The track itself pauses on hover/focus-within (not the Pause button, so
+ * Resume takes effect while the pointer is still on it); under reduced motion it is a static wrapped list.
  */
 export function Marquee({
   items,
@@ -53,7 +54,7 @@ export function Marquee({
   );
 
   return (
-    <section aria-label={label} className={cn("group min-w-0", className)}>
+    <section aria-label={label} className={cn("min-w-0", className)}>
       <div className="flex justify-end">
         <button
           type="button"
@@ -71,7 +72,7 @@ export function Marquee({
       <div aria-live="off" className="overflow-hidden">
         <div
           data-marquee-track
-          className="flex w-max animate-marquee group-hover:[animation-play-state:paused!important] group-focus-within:[animation-play-state:paused!important]"
+          className="flex w-max animate-marquee hover:[animation-play-state:paused]! focus-within:[animation-play-state:paused]!"
           style={{
             animationPlayState: paused ? "paused" : "running",
             ["--marquee-duration" as string]: `${durationSeconds}s`,

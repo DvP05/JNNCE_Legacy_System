@@ -29,6 +29,20 @@ describe("RevealText", () => {
     });
   });
 
+  it("is fully inked once the paragraph is already above the viewport", () => {
+    const ios = mockIntersectionObserver();
+    mockMatchMedia({ reduce: false });
+    render(<RevealText text={TEXT} />);
+    const io = ios[ios.length - 1];
+    act(() => {
+      io.cb(
+        [{ isIntersecting: false, target: io.targets[0], boundingClientRect: { top: -900, bottom: -400 } } as unknown as IntersectionObserverEntry],
+        io as unknown as IntersectionObserver,
+      );
+    });
+    document.querySelectorAll("span[data-word]").forEach((w) => expect(w.className).not.toMatch(/text-ink-muted/));
+  });
+
   it("starts muted when motion is allowed", () => {
     mockMatchMedia({ reduce: false });
     render(<RevealText text={TEXT} />);

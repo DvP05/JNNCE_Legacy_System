@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useReducedMotion } from "@/lib/motion";
 
@@ -20,14 +20,15 @@ export function RevealText({
   as?: "p" | "blockquote";
 }) {
   const words = text.trim().split(/\s+/);
-  const ref = useRef<HTMLElement>(null);
+  // Callback ref via state: typed for both <p> and <blockquote> without a cast.
+  const [el, setEl] = useState<HTMLElement | null>(null);
   const reduce = useReducedMotion();
   const [revealed, setRevealed] = useState(0);
 
   useEffect(() => {
     if (reduce !== false) return;
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === "undefined") {
+    if (!el) return;
+    if (typeof IntersectionObserver === "undefined") {
       setRevealed(words.length);
       return;
     }
@@ -36,6 +37,11 @@ export function RevealText({
       frame = 0;
       const r = el.getBoundingClientRect();
       const vh = window.innerHeight || 1;
+      // Already scrolled past (loaded mid-page or a fast fling): fully inked.
+      if (r.bottom <= 0) {
+        setRevealed(words.length);
+        return;
+      }
       // 0 when the top enters at 85% of the viewport; 1 when the bottom reaches 50%.
       const p = (vh * 0.85 - r.top) / (r.height + vh * 0.35);
       const clamped = Math.min(1, Math.max(0, p));
@@ -50,6 +56,7 @@ export function RevealText({
         window.addEventListener("resize", onScroll);
         onScroll();
       } else {
+        if (entry && entry.boundingClientRect.bottom <= 0) setRevealed(words.length);
         window.removeEventListener("scroll", onScroll);
         window.removeEventListener("resize", onScroll);
       }
@@ -61,12 +68,12 @@ export function RevealText({
       window.removeEventListener("resize", onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [reduce, words.length]);
+  }, [el, reduce, words.length]);
 
   const allInk = reduce === true;
   return (
     <Tag
-      ref={ref as React.Ref<never>}
+      ref={setEl}
       className={cn("font-display text-3xl font-bold leading-[1.1] tracking-[-0.02em] sm:text-5xl", className)}
     >
       {words.map((w, i) => (

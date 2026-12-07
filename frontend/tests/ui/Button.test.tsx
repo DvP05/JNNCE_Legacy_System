@@ -12,7 +12,11 @@ describe("Button", () => {
     expect(btn.className).toMatch(/\bmin-h-11\b/);
     expect(btn.className).toMatch(/\brounded-md\b/);
     // decorative dot is hidden from assistive tech, so the name stays the label
-    expect(btn.querySelector("[data-dot]")).toHaveAttribute("aria-hidden", "true");
+    const dot = btn.querySelector("[data-dot]")!;
+    expect(dot).toHaveAttribute("aria-hidden", "true");
+    // out of flow: no reserved space, the resting label stays centred
+    expect(dot.className).toMatch(/\babsolute\b/);
+    expect(btn.className).toMatch(/\brelative\b/);
   });
 
   it.each([

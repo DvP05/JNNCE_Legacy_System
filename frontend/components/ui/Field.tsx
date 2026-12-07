@@ -50,7 +50,7 @@ export function Field(props: InputProps | TextareaProps | SelectProps) {
         </p>
       )}
       {error && (
-        <p id={errorId} className="mt-1.5 text-sm font-medium text-danger-ink">
+        <p id={errorId} role="alert" className="mt-1.5 text-sm font-medium text-danger-ink">
           {error}
         </p>
       )}

@@ -6,7 +6,7 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "md" | "lg";
 
 const base =
-  "group inline-flex items-center justify-center gap-2 rounded-md font-medium " +
+  "group relative inline-flex items-center justify-center gap-2 rounded-md font-medium " +
   "transition-colors duration-150 motion-reduce:transition-none " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring " +
   "disabled:pointer-events-none disabled:opacity-60 aria-disabled:pointer-events-none aria-disabled:opacity-60";
@@ -31,13 +31,21 @@ export function buttonClasses({
   return cn(base, variants[variant], sizes[size], className);
 }
 
-/** two26-style 6px Path-orange dot, shown on hover/focus of primary buttons (space reserved: no shift). */
-function Dot() {
+/**
+ * two26-style 6px Path-orange dot, shown on hover/focus of primary buttons.
+ * Absolutely positioned in the left padding: the resting label stays centred
+ * and nothing shifts when it appears.
+ */
+function Dot({ size }: { size: ButtonSize }) {
   return (
     <span
       data-dot
       aria-hidden="true"
-      className="size-1.5 shrink-0 rounded-[3px] bg-path opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+      className={cn(
+        "pointer-events-none absolute top-1/2 size-1.5 -translate-y-1/2 rounded-[3px] bg-path opacity-0",
+        "transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none",
+        size === "lg" ? "left-2.5" : "left-[5px]",
+      )}
     />
   );
 }
@@ -58,7 +66,7 @@ export function Button(props: AsButton | AsLink) {
   const cls = buttonClasses({ variant, size, className });
   const inner = (
     <>
-      {variant === "primary" && <Dot />}
+      {variant === "primary" && <Dot size={size} />}
       {children}
     </>
   );

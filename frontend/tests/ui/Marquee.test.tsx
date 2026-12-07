@@ -29,6 +29,20 @@ describe("Marquee", () => {
     expect(track.style.animationPlayState).toBe("running");
   });
 
+  it("scopes the hover/focus pause to the track, never to an ancestor of the Pause button", () => {
+    mockMatchMedia({ reduce: false });
+    const { container } = render(<Marquee label="Where seniors work" items={items} />);
+    const track = container.querySelector("[data-marquee-track]") as HTMLElement;
+    expect(track.className).toMatch(/hover:\[animation-play-state:paused\]/);
+    expect(track.className).toMatch(/focus-within:\[animation-play-state:paused\]/);
+    const button = screen.getByRole("button", { name: "Pause" });
+    expect(track.contains(button)).toBe(false);
+    for (let el = button.parentElement; el; el = el.parentElement) {
+      expect(el.className).not.toMatch(/(^|\s)group(\/|\s|$)/);
+      expect(el.className).not.toMatch(/animation-play-state/);
+    }
+  });
+
   it("renders a static wrapped list under reduced motion", () => {
     mockMatchMedia({ reduce: true });
     const { container } = render(<Marquee label="Where seniors work" items={items} />);
