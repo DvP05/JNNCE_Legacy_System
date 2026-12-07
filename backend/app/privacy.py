@@ -1,9 +1,10 @@
 """Small-cell suppression helpers and the counted-person rule."""
 
-from sqlalchemy import ColumnElement, exists, or_, select
+from sqlalchemy import ColumnElement, Select, exists, func, or_, select, union, union_all
 from sqlalchemy.orm import aliased
 
-from app.models import Person, PersonOrigin, Vouch
+from app.config import settings
+from app.models import Event, EventKind, EventSkill, Person, PersonOrigin, Visibility, Vouch
 from app.pathway.schemas import PatternRow
 
 
@@ -37,3 +38,44 @@ def counted_person() -> ColumnElement[bool]:
             )
         ),
     )
+
+
+def entity_people(branch_id: int):
+    """Subquery (entity_id, people): distinct counted branch people referencing each entity
+    via entity_id, org_entity_id or an event skill."""
+    refs = union_all(
+        select(Event.person_id.label("person_id"), Event.entity_id.label("entity_id")),
+        select(Event.person_id, Event.org_entity_id),
+        select(Event.person_id, EventSkill.entity_id).join(
+            EventSkill, EventSkill.event_id == Event.id
+        ),
+    ).subquery("refs")
+    return (
+        select(refs.c.entity_id, func.count(func.distinct(refs.c.person_id)).label("people"))
+        .join(Person, Person.id == refs.c.person_id)
+        .where(Person.branch_id == branch_id, counted_person(), refs.c.entity_id.is_not(None))
+        .group_by(refs.c.entity_id)
+        .subquery("entity_people")
+    )
+
+
+def safe_entities(branch_id: int) -> Select:
+    """Entity ids a non-staff reader may see (the safe vocabulary).
+
+    Referenced by at least ``k_min`` counted branch people, or a role with at least one
+    counted public_campus holder with a job event.
+    """
+    ep = entity_people(branch_id)
+    k_safe = select(ep.c.entity_id).where(ep.c.people >= settings.k_min)
+    public_role = (
+        select(Event.entity_id)
+        .join(Person, Person.id == Event.person_id)
+        .where(
+            Event.kind == EventKind.job,
+            Event.entity_id.is_not(None),
+            Person.branch_id == branch_id,
+            Person.visibility == Visibility.public_campus,
+            counted_person(),
+        )
+    )
+    return union(k_safe, public_role)
