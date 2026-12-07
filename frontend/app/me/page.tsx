@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 import { DangerZone } from "@/components/DangerZone";
+import { PendingLinkResume } from "@/components/PendingLinkResume";
 import { ProfileForm, VisibilitySwitch } from "@/components/ProfileForm";
 import { TimelineEditor } from "@/components/TimelineEditor";
-import type { EventOut } from "@/lib/api";
+import { TrustStatus } from "@/components/TrustStatus";
+import type { EventOut, TrustOut, VouchGiven } from "@/lib/api";
 import { getMe, serverFetch } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -11,10 +13,17 @@ export default async function MePage() {
   const me = await getMe();
   if (!me) redirect("/login");
   const person = me.person;
-  const events = person ? await serverFetch<EventOut[]>("/api/me/events") : [];
+  const [events, trust, given] = person
+    ? await Promise.all([
+        serverFetch<EventOut[]>("/api/me/events"),
+        serverFetch<TrustOut>("/api/me/trust"),
+        serverFetch<VouchGiven[]>("/api/me/vouches-given"),
+      ])
+    : [[], null, []];
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-8 px-4 py-8">
+      <PendingLinkResume />
       {person ? (
         <>
           <header>
@@ -29,6 +38,7 @@ export default async function MePage() {
             </h2>
             <VisibilitySwitch visibility={person.visibility} />
           </section>
+          {trust && <TrustStatus trust={trust} given={given} />}
           <section aria-labelledby="timeline-h" className="space-y-3">
             <h2 id="timeline-h" className="text-lg font-semibold">
               Your timeline

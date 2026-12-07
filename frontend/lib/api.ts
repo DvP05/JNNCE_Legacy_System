@@ -280,6 +280,69 @@ export async function deleteAccount(confirmEmail: string): Promise<void> {
   });
 }
 
+export type TrustVia = "seed" | "import" | "staff" | "vouch";
+
+export type TrustOut = {
+  counted: boolean;
+  via: TrustVia | null;
+  vouches_received: number;
+  vouches_given: number;
+  open_links: number;
+};
+
+export type VouchLinkOut = { url: string; expires_at: string };
+export type PersonPreview = {
+  display_name: string;
+  batch_year: number;
+  branch_code: string;
+};
+export type ClaimPreview = PersonPreview & { events: number };
+export type VouchGiven = {
+  vouch_id: number;
+  display_name: string;
+  batch_year: number;
+  created_at: string;
+};
+export type ClaimConfirm = {
+  token: string;
+  consent_profile_storage: true;
+  confirm_adult: true;
+  visibility: Visibility;
+  consent_public_listing?: boolean;
+};
+
+export function getTrust(): Promise<TrustOut> {
+  return request("/api/me/trust");
+}
+
+export function createVouchLink(): Promise<VouchLinkOut> {
+  return postJson("/api/me/vouch-links", {});
+}
+
+export function previewVouch(token: string): Promise<PersonPreview> {
+  return postJson("/api/vouch/preview", { token });
+}
+
+export function confirmVouch(token: string): Promise<{ status: string }> {
+  return postJson("/api/vouch/confirm", { token });
+}
+
+export function listVouchesGiven(): Promise<VouchGiven[]> {
+  return request("/api/me/vouches-given");
+}
+
+export async function withdrawVouch(id: number): Promise<void> {
+  await request(`/api/me/vouches-given/${id}`, { method: "DELETE" });
+}
+
+export function previewClaim(token: string): Promise<ClaimPreview> {
+  return postJson("/api/claim/preview", { token });
+}
+
+export function confirmClaim(body: ClaimConfirm): Promise<PersonOut> {
+  return postJson("/api/claim/confirm", body);
+}
+
 /** Human-readable message for an unknown thrown value (API detail when available). */
 export function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError && e.detail ? e.detail : fallback;
