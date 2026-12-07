@@ -1,3 +1,5 @@
+from sqlalchemy import func
+
 from app.models import Branch, Consent, ConsentPurpose, Person, Visibility
 from app.pathway.service import role_pathway
 from app.twins.schemas import TwinQuery
@@ -93,6 +95,7 @@ def test_downgrade_withdraws_listing_consent_and_hides_name(member_client, sessi
     pid = member_client.post(
         "/api/me/profile", json={**BODY, "display_name": "Zed Visible"}
     ).json()["id"]
+    session.get(Person, pid).verified_at = func.now()  # counts (RB1); intent: visibility only
     add_job(session, session.get(Person, pid), role="Data Analyst")
     add_course(session, session.get(Person, pid), "DBMS")
     session.commit()

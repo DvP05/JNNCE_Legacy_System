@@ -10,15 +10,18 @@ import {
 } from "@/lib/api";
 import { BRANCHES } from "@/lib/branches";
 
-export const REQUIRED_CONSENT =
-  "Store my profile so juniors can learn from my path (required)";
-export const ADULT_ATTESTATION = "I am 18 or older";
-export const LISTING_CONSENT =
-  "Show my name on seniors lists and Path Twins (you can turn this off any time)";
+import {
+  ADULT_ATTESTATION,
+  CHECK,
+  CHECK_ROW,
+  ConsentFields,
+  INPUT,
+  LISTING_CONSENT,
+  REQUIRED_CONSENT,
+  VisibilitySelect,
+} from "@/components/ConsentFields";
 
-const INPUT = "mt-1 min-h-11 w-full rounded-md border px-3 py-2";
-const CHECK_ROW = "flex min-h-11 items-start gap-3 py-2";
-const CHECK = "mt-1 size-5 shrink-0";
+export { ADULT_ATTESTATION, LISTING_CONSENT, REQUIRED_CONSENT };
 
 export function ProfileForm() {
   const router = useRouter();
@@ -105,54 +108,22 @@ export function ProfileForm() {
           ))}
         </select>
       </div>
-      <div>
-        <label htmlFor="visibility" className="block text-sm font-medium">
-          Visibility
-        </label>
-        <select
-          id="visibility"
-          value={visibility}
-          onChange={(e) => {
-            const v = e.target.value as Visibility;
-            setVisibility(v);
-            if (v !== "public_campus") setListing(false);
-          }}
-          className={INPUT}
-        >
-          <option value="aggregate_only">Counted anonymously only</option>
-          <option value="public_campus">Public on campus (named)</option>
-        </select>
-      </div>
-      <div>
-        <label className={CHECK_ROW}>
-          <input
-            type="checkbox"
-            checked={storage}
-            onChange={(e) => setStorage(e.target.checked)}
-            className={CHECK}
-          />
-          <span>{REQUIRED_CONSENT}</span>
-        </label>
-        <label className={CHECK_ROW}>
-          <input
-            type="checkbox"
-            checked={listing}
-            disabled={visibility !== "public_campus"}
-            onChange={(e) => setListing(e.target.checked)}
-            className={CHECK}
-          />
-          <span>{LISTING_CONSENT}</span>
-        </label>
-        <label className={CHECK_ROW}>
-          <input
-            type="checkbox"
-            checked={adult}
-            onChange={(e) => setAdult(e.target.checked)}
-            className={CHECK}
-          />
-          <span>{ADULT_ATTESTATION}</span>
-        </label>
-      </div>
+      <VisibilitySelect
+        value={visibility}
+        onChange={(v) => {
+          setVisibility(v);
+          if (v !== "public_campus") setListing(false);
+        }}
+      />
+      <ConsentFields
+        visibility={visibility}
+        storage={storage}
+        listing={listing}
+        adult={adult}
+        onStorage={setStorage}
+        onListing={setListing}
+        onAdult={setAdult}
+      />
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}

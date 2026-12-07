@@ -1,4 +1,6 @@
-from app.models import Entity, Event, EventSkill, Verification
+from sqlalchemy import func
+
+from app.models import Entity, Event, EventSkill, Person, Verification
 from app.twins.schemas import TwinQuery
 from app.twins.service import path_twins
 from tests.test_pathway_service import add_job, make_branch, make_person
@@ -175,6 +177,9 @@ def test_user_event_feeds_twins(member_client, session):
         add_job(session, make_person(session, b, f"Other {i}"), role="Data Analyst")
     session.commit()
     assert member_client.post("/api/me/profile", json=BODY).status_code == 201
+    # staff-verified, so this self-service member counts (RB1)
+    session.query(Person).filter_by(display_name=BODY["display_name"]).one().verified_at = func.now()
+    session.commit()
     member_client.post(
         "/api/me/events", json={"kind": "course", "name": "Machine Learning", "semester": 4}
     )

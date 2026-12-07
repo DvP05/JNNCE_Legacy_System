@@ -13,6 +13,14 @@ export type SeniorCard = {
   company: string | null;
 };
 
+export type ExplainerOut = {
+  id: number;
+  role_key: string;
+  author_label: string;
+  body: string;
+  published_at: string;
+};
+
 export type PathwayResult = {
   branch_code: string;
   role_key: string;
@@ -29,6 +37,7 @@ export type PathwayResult = {
   ppo_companies: PatternRow[];
   hidden_rows: Record<string, number>;
   seniors: SeniorCard[];
+  explainers: ExplainerOut[];
 };
 
 export type RoleSummary = {
@@ -270,7 +279,143 @@ export async function deleteAccount(confirmEmail: string): Promise<void> {
   });
 }
 
+export type TrustVia = "seed" | "import" | "staff" | "vouch";
+
+export type TrustOut = {
+  counted: boolean;
+  via: TrustVia | null;
+  vouches_received: number;
+  vouches_given: number;
+  open_links: number;
+};
+
+export type VouchLinkOut = { url: string; expires_at: string };
+export type PersonPreview = {
+  display_name: string;
+  batch_year: number;
+  branch_code: string;
+};
+export type ClaimPreview = PersonPreview & { events: number };
+export type VouchGiven = {
+  vouch_id: number;
+  display_name: string;
+  batch_year: number;
+  created_at: string;
+};
+export type ClaimConfirm = {
+  token: string;
+  consent_profile_storage: true;
+  confirm_adult: true;
+  visibility: Visibility;
+  consent_public_listing?: boolean;
+};
+
+export function getTrust(): Promise<TrustOut> {
+  return request("/api/me/trust");
+}
+
+export function createVouchLink(): Promise<VouchLinkOut> {
+  return postJson("/api/me/vouch-links", {});
+}
+
+export function previewVouch(token: string): Promise<PersonPreview> {
+  return postJson("/api/vouch/preview", { token });
+}
+
+export function confirmVouch(token: string): Promise<{ status: string }> {
+  return postJson("/api/vouch/confirm", { token });
+}
+
+export function listVouchesGiven(): Promise<VouchGiven[]> {
+  return request("/api/me/vouches-given");
+}
+
+export async function withdrawVouch(id: number): Promise<void> {
+  await request(`/api/me/vouches-given/${id}`, { method: "DELETE" });
+}
+
+export function previewClaim(token: string): Promise<ClaimPreview> {
+  return postJson("/api/claim/preview", { token });
+}
+
+export function confirmClaim(body: ClaimConfirm): Promise<PersonOut> {
+  return postJson("/api/claim/confirm", body);
+}
+
 /** Human-readable message for an unknown thrown value (API detail when available). */
 export function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError && e.detail ? e.detail : fallback;
+}
+
+export type StaffState = "pending" | "verified" | "all";
+export type StaffPerson = {
+  person_id: number;
+  display_name: string;
+  batch_year: number;
+  branch_code: string;
+  origin: "seed" | "import" | "self_service";
+  email: string | null;
+  counted: boolean;
+  via: TrustVia | null;
+  created_at: string;
+};
+export type ExplainerStatus = "pending" | "published" | "rejected";
+export type RoleOption = { role_key: string; role_name: string };
+export type MyExplainer = {
+  id: number;
+  role_key: string;
+  role_name: string;
+  body: string;
+  status: ExplainerStatus;
+  created_at: string;
+  decided_at: string | null;
+};
+export type StaffExplainer = MyExplainer & {
+  author_person_id: number;
+  author_display_name: string;
+  author_batch_year: number;
+  email: string | null;
+};
+
+export function listStaffPeople(state: StaffState): Promise<StaffPerson[]> {
+  return request(`/api/staff/people?state=${state}`);
+}
+
+export function verifyPerson(id: number): Promise<StaffPerson> {
+  return postJson(`/api/staff/people/${id}/verify`, {});
+}
+
+export function unverifyPerson(id: number): Promise<StaffPerson> {
+  return postJson(`/api/staff/people/${id}/unverify`, {});
+}
+
+export function createClaimLink(id: number): Promise<VouchLinkOut> {
+  return postJson(`/api/staff/people/${id}/claim-link`, {});
+}
+
+export async function publishExplainer(id: number): Promise<void> {
+  await postJson(`/api/staff/explainers/${id}/publish`, {});
+}
+
+export async function rejectExplainer(id: number): Promise<void> {
+  await postJson(`/api/staff/explainers/${id}/reject`, {});
+}
+
+export function listExplainerRoles(): Promise<RoleOption[]> {
+  return request("/api/me/explainer-roles");
+}
+
+export function listMyExplainers(): Promise<MyExplainer[]> {
+  return request("/api/me/explainers");
+}
+
+export function writeExplainer(
+  role_key: string,
+  body: string,
+): Promise<MyExplainer> {
+  return postJson("/api/me/explainers", { role_key, body });
+}
+
+export async function deleteExplainer(id: number): Promise<void> {
+  await request(`/api/me/explainers/${id}`, { method: "DELETE" });
 }

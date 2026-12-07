@@ -16,6 +16,7 @@ from app.models import (
     EventKind,
     EventSkill,
     LoginToken,
+    PersonOrigin,
     Person,
     Verification,
     Visibility,
@@ -50,6 +51,27 @@ def _grant(session: Session, account: Account, person: Person, purpose: ConsentP
     )
 
 
+def validate_consent_rules(visibility: Visibility, consent_public_listing: bool) -> None:
+    if visibility == Visibility.public_campus and not consent_public_listing:
+        raise ProfileError(422, "public listing requires consent")
+
+
+def record_profile_consents(
+    session: Session,
+    account: Account,
+    person: Person,
+    visibility: Visibility,
+    consent_public_listing: bool,
+) -> None:
+    """Attest 18+ and record profile_storage (+ public_campus_listing if public) consents."""
+    validate_consent_rules(visibility, consent_public_listing)
+    account.adult_attested_at = datetime.now(UTC)
+    _grant(session, account, person, ConsentPurpose.profile_storage)
+    if visibility == Visibility.public_campus:
+        _grant(session, account, person, ConsentPurpose.public_campus_listing)
+    session.flush()
+
+
 def create_profile(session: Session, account: Account, payload: ProfileCreate) -> Person:
     # Lock the account row so concurrent creates serialise (second gets 409, no orphan Person).
     locked = session.scalar(
@@ -58,9 +80,7 @@ def create_profile(session: Session, account: Account, payload: ProfileCreate) -
     session.refresh(locked)
     if locked.person_id is not None:
         raise ProfileError(409, "profile already exists")
-    public = payload.visibility == Visibility.public_campus
-    if public and not payload.consent_public_listing:
-        raise ProfileError(422, "public listing requires consent")
+    validate_consent_rules(payload.visibility, payload.consent_public_listing)
     branch = session.scalar(select(Branch).where(Branch.code == payload.branch_code))
     if branch is None:
         raise ProfileError(422, "unknown branch")
@@ -70,15 +90,14 @@ def create_profile(session: Session, account: Account, payload: ProfileCreate) -
         batch_year=payload.batch_year,
         visibility=payload.visibility,
         claimed=True,
+        origin=PersonOrigin.self_service,
     )
     session.add(person)
     session.flush()
     account.person_id = person.id
-    account.adult_attested_at = datetime.now(UTC)
-    _grant(session, account, person, ConsentPurpose.profile_storage)
-    if public:
-        _grant(session, account, person, ConsentPurpose.public_campus_listing)
-    session.flush()
+    record_profile_consents(
+        session, account, person, payload.visibility, payload.consent_public_listing
+    )
     return person
 
 

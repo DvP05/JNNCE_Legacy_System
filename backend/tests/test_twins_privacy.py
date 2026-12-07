@@ -1,7 +1,7 @@
 from datetime import date
 
 from app.entities import resolve_entity
-from app.models import Branch, EntityKind, Event, EventKind, Person, Visibility
+from app.models import Branch, EntityKind, Event, EventKind, Person, PersonOrigin, Visibility
 from app.twins.schemas import TwinQuery
 from app.twins.service import path_twins
 
@@ -14,7 +14,8 @@ def _branch(session):
 
 
 def _candidate(session, b, name, vis, label="Data Analyst"):
-    p = Person(branch_id=b.id, display_name=name, batch_year=2022, visibility=vis)
+    p = Person(branch_id=b.id, display_name=name, batch_year=2022, visibility=vis,
+               origin=PersonOrigin.seed)
     session.add(p)
     session.flush()
     role = resolve_entity(session, EntityKind.role, label)

@@ -6,15 +6,22 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.auth.routes import router as auth_router
+from app.claims.routes import router as claims_router
 from app.config import settings
 from app.db import get_session
+from app.explainers.routes import router as explainers_router
 from app.pathway.routes import router as pathway_router
 from app.profile.routes import router as profile_router
+from app.trust.routes import router as trust_router
 from app.security import OriginGuardMiddleware
 from app.twins.routes import router as twins_router
 
 
 def create_app() -> FastAPI:
+    if settings.email_backend == "smtp" and not (
+        settings.smtp_host and settings.smtp_from
+    ):
+        raise RuntimeError("SMTP email backend needs SMTP_HOST and SMTP_FROM")
     app = FastAPI(title="JNNCE Legacy System")
     if settings.secret_key == "dev-insecure-change-me":
         logging.getLogger("app").warning(
@@ -42,6 +49,9 @@ def create_app() -> FastAPI:
     app.include_router(twins_router)
     app.include_router(auth_router)
     app.include_router(profile_router)
+    app.include_router(trust_router)
+    app.include_router(claims_router)
+    app.include_router(explainers_router)
 
     return app
 

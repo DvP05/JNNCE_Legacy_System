@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.entities import resolve_entity
 from app.models import (
     Branch, Channel, CompanySegment as Seg, Consent, Entity, EntityKind as K, Event,
-    EventKind, EventSkill, Person, Verification, Visibility,
+    EventKind, EventSkill, Person, PersonOrigin, Verification, Visibility,
 )
 
 FIRST = ["Aarav", "Ananya", "Rohan", "Priya", "Karthik", "Divya", "Suresh", "Meghana",
@@ -116,7 +116,7 @@ def seed_demo(session: Session, branch_code: str = "CSE", n_people: int = 120, s
     for i in range(n_people):
         batch = FIRST_BATCH + i % 8
         person = Person(branch_id=branch.id, display_name=f"{rng.choice(FIRST)} {rng.choice(LAST)}",
-                        batch_year=batch,
+                        batch_year=batch, origin=PersonOrigin.seed,
                         visibility=Visibility.public_campus if rng.random() < 0.7 else Visibility.aggregate_only)
         session.add(person)
         session.flush()

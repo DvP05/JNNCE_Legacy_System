@@ -61,6 +61,28 @@ npm run e2e
 
 Sign-in is passwordless. Open `/login`, enter any email, and the API sends the link. With the default `console` email backend the link is printed in the API log. With `EMAIL_BACKEND=file` it is written as JSON to `backend/.outbox` (override with `EMAIL_OUTBOX_DIR`). The link opens a "Continue as ..." page; click the button to finish signing in. See `docs/privacy.md` for what is stored and what is needed before deployment.
 
+#### Making yourself staff in development
+
+Staff can verify profiles, issue claim links and moderate explainers. The role is granted the first time an email signs in, if it is listed in `ADMIN_EMAILS` (comma-separated) in `backend/.env` (or the API's environment). Set it before you first sign in with that address:
+
+```
+ADMIN_EMAILS=you@example.com
+```
+
+Restart the API, sign in, and a "Staff" link appears in the header, leading to `/staff`:
+
+* **Profiles**: filter Pending / Verified / All, and Verify or Unverify a profile. Self-service profiles only count toward statistics once staff verify them or a batchmate vouches for them.
+* **Explainers awaiting review**: Publish or Reject role explainers.
+* **Claim links**: enter a pre-loaded person's ID (shown as `#id` in the list) to create a one-time link, valid for 14 days, that lets that person claim their profile after signing in.
+
+An account that already exists when its email is added to `ADMIN_EMAILS` is not promoted retroactively. Removing an email from `ADMIN_EMAILS` revokes staff access immediately (after an API restart): staff endpoints answer 403 and `/api/me` reports the member role.
+
+#### Email delivery
+
+The default `console` backend only prints links, so real sign-in emails need an SMTP provider. Set `EMAIL_BACKEND=smtp` plus `SMTP_HOST`, `SMTP_FROM`, and (as the provider requires) `SMTP_PORT` (default 587), `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_STARTTLS` (default true) in `backend/.env`. The API refuses to start if `SMTP_HOST` or `SMTP_FROM` is missing. A failed send is logged (error type and recipient domain only) and the request-link endpoint still returns 202. This stays off until a provider is chosen.
+
+`npm run e2e` runs the trust, claim and explainer flows on desktop and a 375px mobile viewport; its API gets two staff emails through `ADMIN_EMAILS`. Staff sign-in is rate limited to one link per email per minute, so wait a minute before re-running it. `npm run e2e:pwa` builds the app and checks the installable shell and offline page against a production server on port 3100 (service workers do not register in `npm run dev`).
+
 `npm install` works because `.npmrc` sets `legacy-peer-deps`. `npm run dev` serves on port 3000 and needs the API on port 8000. `npm run e2e` starts the API and web servers itself, but needs the dev database running, migrated and seeded (the `legacy` database, seed 42).
 
 ---

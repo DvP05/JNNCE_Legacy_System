@@ -11,6 +11,7 @@ from app.models import (
     EventKind,
     EventSkill,
     Person,
+    PersonOrigin,
     Verification,
     Visibility,
 )
@@ -33,7 +34,8 @@ def make_person(
     batch_year: int = 2022,
 ) -> Person:
     p = Person(
-        branch_id=branch.id, display_name=name, batch_year=batch_year, visibility=visibility
+        branch_id=branch.id, display_name=name, batch_year=batch_year, visibility=visibility,
+        origin=PersonOrigin.seed,
     )
     session.add(p)
     session.flush()

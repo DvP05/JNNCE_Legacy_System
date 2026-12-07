@@ -104,3 +104,20 @@ def make_member_client(client: TestClient):
 @pytest.fixture
 def member_client(make_member_client) -> TestClient:
     return make_member_client("member@example.com")
+
+
+def attach_account(session: Session, person, email: str) -> TestClient:
+    """Sign in (real flow) as a new account and attach it to an existing Person (e.g. seed)."""
+    from app.models import Account
+
+    app = create_app()
+    app.dependency_overrides[get_session] = lambda: session
+    rec = Recorder()
+    app.dependency_overrides[get_email_sender] = lambda: rec
+    c = TestClient(app, headers=ORIGIN)
+    c.__enter__()
+    sign_in(c, rec, email)
+    acct = session.query(Account).filter(Account.email == email.strip().lower()).one()
+    acct.person_id = person.id
+    session.commit()
+    return c

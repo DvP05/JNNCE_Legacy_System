@@ -23,6 +23,7 @@ from app.models import (
     Person,
     Visibility,
 )
+from app.privacy import counted_person
 from app.twins.schemas import Twin, TwinQuery, TwinsResult
 
 MAX_NEXT_STEPS = 5
@@ -118,6 +119,7 @@ def _rank(
     # Candidates: branch people with at least one outcome event.
     cand_stmt = select(Person.id, Person.visibility).where(
         Person.branch_id == branch_id,
+        counted_person(),
         select(Event.id)
         .where(Event.person_id == Person.id, Event.kind.in_(OUTCOME_KINDS))
         .exists(),

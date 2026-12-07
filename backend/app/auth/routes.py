@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, EmailStr
@@ -7,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import session as auth_session
 from app.auth import tokens
-from app.auth.deps import current_account
+from app.auth.deps import current_account, effective_role
 from app.auth.email import EmailSender, get_email_sender
 from app.config import settings
 from app.db import get_session
@@ -41,11 +43,17 @@ def request_link(
     raw = tokens.issue_token(session, email)
     if raw is not None:
         link = f"{settings.public_base_url}/auth/verify#token={raw}"
-        sender.send(
-            email,
-            "Your JNNCE Legacy sign-in link",
-            f"Sign in to JNNCE Legacy: {link}\n\nThis link expires in 15 minutes.\n",
-        )
+        try:
+            sender.send(
+                email,
+                "Your JNNCE Legacy sign-in link",
+                f"Sign in to JNNCE Legacy: {link}\n\nThis link expires in 15 minutes.\n",
+            )
+        except Exception as exc:
+            # Keep the response constant so delivery failures reveal nothing.
+            logging.getLogger("app.email").error(
+                "sign-in email delivery failed: %s", type(exc).__name__
+            )
     return {"status": "sent"}
 
 
@@ -109,6 +117,6 @@ def me(
 ) -> MeOut:
     person = session.get(Person, account.person_id) if account.person_id else None
     return MeOut(
-        account=AccountOut(email=account.email, role=account.role),
+        account=AccountOut(email=account.email, role=effective_role(account)),
         person=person_out(session, person) if person else None,
     )

@@ -10,6 +10,7 @@ from sqlalchemy import Select, distinct, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.config import settings
+from app.explainers.service import published_for_role
 from app.models import (
     Branch,
     Channel,
@@ -23,7 +24,7 @@ from app.models import (
     Visibility,
 )
 from app.pathway.schemas import PathwayResult, PatternRow, RoleSummary, SeniorCard
-from app.privacy import min_cell
+from app.privacy import counted_person, min_cell
 
 MAX_SENIORS = 20
 LIST_NAMES = (
@@ -66,6 +67,7 @@ def _cohort_stmt(branch_id: int, role_id: int, verified_only: bool) -> Select:
         .join(Person, Person.id == Event.person_id)
         .where(
             Person.branch_id == branch_id,
+            counted_person(),
             Event.kind == EventKind.job,
             Event.entity_id == role_id,
         )
@@ -125,6 +127,7 @@ def _role_hidden(session: Session, branch_id: int, role_id: int) -> bool:
         .join(Person, Person.id == Event.person_id)
         .where(
             Person.branch_id == branch_id,
+            counted_person(),
             Event.kind == EventKind.job,
             Event.entity_id == role_id,
         )
@@ -182,6 +185,7 @@ def role_pathway(
             company_segments=[],
             ppo_companies=[],
             seniors=[],
+            explainers=published_for_role(session, role.id, branch.id, suppressed=True),
         )
 
     n = cohort_size
@@ -260,6 +264,7 @@ def role_pathway(
         .outerjoin(org, org.id == Event.org_entity_id)
         .where(
             Person.id.in_(cohort_ids),
+            counted_person(),
             Person.visibility == Visibility.public_campus,
             Event.kind == EventKind.job,
             Event.entity_id == role.id,
@@ -295,6 +300,7 @@ def role_pathway(
         company_segments=company_segments,
         ppo_companies=ppo_companies,
         seniors=seniors,
+        explainers=published_for_role(session, role.id, branch.id),
     )
 
 
@@ -314,6 +320,7 @@ def list_roles(session: Session, branch_code: str) -> list[RoleSummary]:
         .join(Person, Person.id == Event.person_id)
         .where(
             Person.branch_id == branch.id,
+            counted_person(),
             Event.kind == EventKind.job,
             Entity.kind == EntityKind.role,
         )

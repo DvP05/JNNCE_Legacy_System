@@ -5,22 +5,36 @@ spelling variants and registered aliases collapse to a single ``Entity``.
 Functions here flush but never commit: callers own the transaction.
 """
 
-import re
+import unicodedata
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Entity, EntityAlias, EntityKind
 
-_NON_ALNUM = re.compile(r"[^a-z0-9]+")
 _SPECIAL_KEYS = {"c++": "cpp", "c#": "csharp"}
 
 
 def normalize_key(raw: str) -> str:
-    text = raw.strip().lower()
+    """Derive the vocabulary key for a name.
+
+    NFKC folds compatibility forms (full-width letters), casefold lowercases
+    across scripts. We keep characters in Unicode categories L (letters),
+    M (marks) and N (numbers); marks must be kept because Kannada and other
+    Indic scripts write vowel signs and the virama as category M, so dropping
+    them would corrupt words. Every other run collapses to a single "-".
+    ASCII input yields the same keys as the earlier ASCII-only rule.
+    """
+    text = unicodedata.normalize("NFKC", raw).casefold().strip()
     if text in _SPECIAL_KEYS:
         return _SPECIAL_KEYS[text]
-    key = _NON_ALNUM.sub("-", text).strip("-")
+    parts: list[str] = []
+    for ch in text:
+        if unicodedata.category(ch)[0] in "LMN":
+            parts.append(ch)
+        elif parts and parts[-1] != "-":
+            parts.append("-")
+    key = "".join(parts).strip("-")
     if not key:
         raise ValueError(f"cannot derive an entity key from {raw!r}")
     return key
