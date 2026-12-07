@@ -1,12 +1,15 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
-from app.auth.deps import current_account
+from app.auth.deps import current_account, current_staff
 from app.db import get_session
 from app.models import Account
 from app.trust import service
 from app.trust.schemas import (
     PreviewOut,
+    StaffPersonOut,
     StatusOut,
     TokenIn,
     TrustOut,
@@ -88,3 +91,44 @@ def withdraw(
         raise _fail(e)
     session.commit()
     return Response(status_code=204)
+
+
+@router.get("/staff/people", response_model=list[StaffPersonOut])
+def staff_people(
+    state: Literal["pending", "verified", "all"] = "pending",
+    branch_code: str | None = None,
+    _staff: Account = Depends(current_staff),
+    session: Session = Depends(get_session),
+) -> list[StaffPersonOut]:
+    try:
+        return [StaffPersonOut(**r) for r in service.staff_people(session, state, branch_code)]
+    except service.TrustError as e:
+        raise _fail(e)
+
+
+def _set_verified(session: Session, staff: Account, person_id: int, verified: bool):
+    try:
+        row = service.set_verified(session, staff, person_id, verified)
+    except service.TrustError as e:
+        session.rollback()
+        raise _fail(e)
+    session.commit()
+    return StaffPersonOut(**row)
+
+
+@router.post("/staff/people/{person_id}/verify", response_model=StaffPersonOut)
+def verify(
+    person_id: int,
+    staff: Account = Depends(current_staff),
+    session: Session = Depends(get_session),
+) -> StaffPersonOut:
+    return _set_verified(session, staff, person_id, True)
+
+
+@router.post("/staff/people/{person_id}/unverify", response_model=StaffPersonOut)
+def unverify(
+    person_id: int,
+    staff: Account = Depends(current_staff),
+    session: Session = Depends(get_session),
+) -> StaffPersonOut:
+    return _set_verified(session, staff, person_id, False)

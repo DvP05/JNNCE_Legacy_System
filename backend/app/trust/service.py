@@ -58,6 +58,14 @@ def _given_count(session: Session, person_id: int) -> int:
     )
 
 
+def trust_via(origin: PersonOrigin, verified_at: object, counted: bool) -> str | None:
+    if origin != PersonOrigin.self_service:
+        return origin.value
+    if verified_at is not None:
+        return "staff"
+    return "vouch" if counted else None
+
+
 def trust_status(session: Session, account: Account) -> dict:
     person = _my_person(session, account)
     if person is None:
@@ -71,17 +79,9 @@ def trust_status(session: Session, account: Account) -> dict:
             Vouch.vouchee_person_id == person.id, Vouch.withdrawn_at.is_(None)
         )
     )
-    if person.origin != PersonOrigin.self_service:
-        via = person.origin.value
-    elif person.verified_at is not None:
-        via = "staff"
-    elif counted:
-        via = "vouch"
-    else:
-        via = None
     return {
         "counted": counted,
-        "via": via,
+        "via": trust_via(person.origin, person.verified_at, counted),
         "vouches_received": received,
         "vouches_given": _given_count(session, person.id),
         "open_links": _open_links(session, person.id),
@@ -165,3 +165,64 @@ def withdraw(session: Session, account: Account, vouch_id: int) -> None:
         raise TrustError(404, "not found")
     vouch.withdrawn_at = tokens.utcnow()
     session.flush()
+
+
+# ---- staff review of self-service profiles ----
+
+STAFF_LIST_LIMIT = 200
+
+
+def _staff_rows(session: Session, *where) -> list[dict]:
+    counted = counted_person().label("counted")
+    rows = session.execute(
+        select(Person, Branch.code, Account.email, counted)
+        .join(Branch, Branch.id == Person.branch_id)
+        .outerjoin(Account, Account.person_id == Person.id)
+        .where(*where)
+        .order_by(Person.created_at.desc(), Person.id.desc())
+        .limit(STAFF_LIST_LIMIT)
+    ).all()
+    return [
+        {
+            "person_id": p.id, "display_name": p.display_name, "batch_year": p.batch_year,
+            "branch_code": code, "origin": p.origin.value, "email": email,
+            "counted": bool(c), "via": trust_via(p.origin, p.verified_at, bool(c)),
+            "created_at": p.created_at,
+        }
+        for p, code, email, c in rows
+    ]
+
+
+def staff_people(session: Session, state: str, branch_code: str | None) -> list[dict]:
+    where = []
+    if branch_code is not None:
+        if session.scalar(select(Branch.id).where(Branch.code == branch_code)) is None:
+            raise TrustError(422, "unknown branch")
+        where.append(Branch.code == branch_code)
+    if state == "pending":
+        where += [Person.origin == PersonOrigin.self_service, ~counted_person()]
+    elif state == "verified":
+        where.append(Person.verified_at.is_not(None))
+    return _staff_rows(session, *where)
+
+
+def _self_service_person(session: Session, person_id: int) -> Person:
+    person = session.get(Person, person_id)
+    if person is None:
+        raise TrustError(404, "not found")
+    if person.origin != PersonOrigin.self_service:
+        raise TrustError(422, "only self-service profiles need verification")
+    return person
+
+
+def set_verified(session: Session, staff: Account, person_id: int, verified: bool) -> dict:
+    person = _self_service_person(session, person_id)
+    if verified:
+        if person.verified_at is None:
+            person.verified_at = tokens.utcnow()
+            person.verified_by_account_id = staff.id
+    else:
+        person.verified_at = None
+        person.verified_by_account_id = None
+    session.flush()
+    return _staff_rows(session, Person.id == person_id)[0]

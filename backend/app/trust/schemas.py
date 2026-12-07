@@ -36,3 +36,15 @@ class VouchGivenOut(BaseModel):
     display_name: str
     batch_year: int
     created_at: datetime
+
+
+class StaffPersonOut(BaseModel):
+    person_id: int
+    display_name: str
+    batch_year: int
+    branch_code: str
+    origin: Literal["seed", "import", "self_service"]
+    email: str | None
+    counted: bool
+    via: Literal["seed", "import", "staff", "vouch"] | None
+    created_at: datetime

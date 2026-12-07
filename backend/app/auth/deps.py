@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import session as auth_session
 from app.db import get_session
-from app.models import Account
+from app.models import Account, AccountRole
 
 
 def optional_account(
@@ -21,4 +21,10 @@ def optional_account(
 def current_account(account: Account | None = Depends(optional_account)) -> Account:
     if account is None:
         raise HTTPException(status_code=401, detail="not signed in")
+    return account
+
+
+def current_staff(account: Account = Depends(current_account)) -> Account:
+    if account.role != AccountRole.staff:
+        raise HTTPException(status_code=403, detail="staff only")
     return account
