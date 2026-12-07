@@ -1,0 +1,90 @@
+from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy.orm import Session
+
+from app.auth.deps import current_account
+from app.db import get_session
+from app.models import Account
+from app.trust import service
+from app.trust.schemas import (
+    PreviewOut,
+    StatusOut,
+    TokenIn,
+    TrustOut,
+    VouchGivenOut,
+    VouchLinkOut,
+)
+
+router = APIRouter(prefix="/api")
+
+
+def _fail(e: service.TrustError) -> HTTPException:
+    return HTTPException(status_code=e.status, detail=e.detail)
+
+
+@router.get("/me/trust", response_model=TrustOut)
+def trust(
+    account: Account = Depends(current_account), session: Session = Depends(get_session)
+) -> TrustOut:
+    return TrustOut(**service.trust_status(session, account))
+
+
+@router.post("/me/vouch-links", status_code=201, response_model=VouchLinkOut)
+def create_link(
+    account: Account = Depends(current_account), session: Session = Depends(get_session)
+) -> VouchLinkOut:
+    try:
+        url, expires_at = service.create_vouch_link(session, account)
+    except service.TrustError as e:
+        session.rollback()
+        raise _fail(e)
+    session.commit()
+    return VouchLinkOut(url=url, expires_at=expires_at)
+
+
+@router.post("/vouch/preview", response_model=PreviewOut)
+def preview(
+    body: TokenIn,
+    account: Account = Depends(current_account),
+    session: Session = Depends(get_session),
+) -> PreviewOut:
+    try:
+        return PreviewOut(**service.preview(session, body.token))
+    except service.TrustError as e:
+        raise _fail(e)
+
+
+@router.post("/vouch/confirm", status_code=201, response_model=StatusOut)
+def confirm(
+    body: TokenIn,
+    account: Account = Depends(current_account),
+    session: Session = Depends(get_session),
+) -> StatusOut:
+    try:
+        service.confirm(session, account, body.token)
+    except service.TrustError as e:
+        session.rollback()
+        raise _fail(e)
+    session.commit()
+    return StatusOut(status="vouched")
+
+
+@router.get("/me/vouches-given", response_model=list[VouchGivenOut])
+def vouches_given(
+    account: Account = Depends(current_account), session: Session = Depends(get_session)
+) -> list[VouchGivenOut]:
+    return [VouchGivenOut(**r) for r in service.vouches_given(session, account)]
+
+
+@router.delete("/me/vouches-given/{vouch_id}", status_code=204)
+def withdraw(
+    vouch_id: int,
+    account: Account = Depends(current_account),
+    session: Session = Depends(get_session),
+) -> Response:
+    try:
+        service.withdraw(session, account, vouch_id)
+    except service.TrustError as e:
+        session.rollback()
+        raise _fail(e)
+    session.commit()
+    return Response(status_code=204)
