@@ -56,4 +56,3 @@ Both are on the "My profile" page (`/me`) under "Your data".
 ## Known limitations
 
 - Repeated or varied queries can in principle be intersected to learn about small groups. K = 5 is applied per answer, not across a user's whole query history.
-- Names of courses, companies, roles and so on must contain Latin letters or digits. Names made only of other scripts or symbols are rejected, because they cannot be normalised to a vocabulary key. Kannada-only names are not supported yet.
