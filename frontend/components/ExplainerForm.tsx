@@ -132,7 +132,7 @@ export function ExplainerForm({
             <li key={x.id} className="min-w-0 rounded-lg border p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="break-words font-medium">{x.role_name}</span>
-                <span className="rounded-full border px-2 py-0.5 text-xs">
+                <span className="rounded-sm border px-2 py-0.5 text-xs">
                   {BADGE[x.status]}
                 </span>
               </div>

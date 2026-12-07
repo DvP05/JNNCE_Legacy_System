@@ -52,7 +52,7 @@ export default async function RolePathwayPage({
         <Link
           href={toggleHref}
           aria-pressed={verifiedOnly}
-          className={`mt-3 inline-block rounded-full border px-3 py-1 text-sm ${
+          className={`mt-3 inline-block rounded-md border px-3 py-1 text-sm ${
             verifiedOnly ? "bg-primary text-primary-foreground" : ""
           }`}
         >

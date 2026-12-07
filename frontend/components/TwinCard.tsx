@@ -34,7 +34,7 @@ export function TwinCard({ twin }: { twin: Twin }) {
           {twin.shared.map((s, i) => (
             <li
               key={`${i}-${s}`}
-              className="break-words rounded-full border px-2 py-0.5 text-xs"
+              className="break-words rounded-sm border px-2 py-0.5 text-xs"
             >
               {s}
             </li>

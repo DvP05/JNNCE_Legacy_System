@@ -103,7 +103,7 @@ export default function TwinsPage() {
               {tags.map((t) => (
                 <li
                   key={t}
-                  className="flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-sm"
+                  className="flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-sm"
                 >
                   <span className="break-words">{t}</span>
                   <button

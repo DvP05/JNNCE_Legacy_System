@@ -9,7 +9,9 @@
     "lint": "eslint",
     "test": "vitest run",
     "e2e": "playwright test",
-    "e2e:pwa": "playwright test -c playwright.pwa.config.ts"
+    "e2e:pwa": "playwright test -c playwright.pwa.config.ts",
+    "check:contrast": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-contrast.mjs",
+    "check:slop": "node scripts/check-slop.mjs"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
