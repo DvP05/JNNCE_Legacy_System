@@ -25,6 +25,11 @@ def _branch_id(session: Session, code: str) -> int:
     return bid
 
 
+def _masked(people: int | None) -> int:
+    """Sort key that never exposes the order of counts below k_min."""
+    return people if people is not None and people >= settings.k_min else 0
+
+
 def _hit(e: Entity, people: int | None) -> SearchHit:
     return SearchHit(
         kind=e.kind, key=e.key, name=e.name,
@@ -57,7 +62,7 @@ def search(
         sim = similarity(e.name, q)
         if not prefix and sim < MIN_SIMILARITY:
             continue
-        ranked.append((not prefix, -sim, -(people or 0), e.name, e, people))
+        ranked.append((not prefix, -sim, -_masked(people), e.name, e, people))
     ranked.sort(key=lambda t: t[:4])
     return [_hit(e, p) for *_, e, p in ranked[:limit]]
 
@@ -65,5 +70,5 @@ def search(
 def top_entities(session: Session, branch_code: str, kind: EntityKind, limit: int) -> list[SearchHit]:
     bid = _branch_id(session, branch_code)
     rows = _safe_rows(session, bid, [kind])
-    rows.sort(key=lambda r: (-(r[1] or 0), r[0].name))
+    rows.sort(key=lambda r: (-_masked(r[1]), r[0].name))
     return [_hit(e, p) for e, p in rows[:limit]]

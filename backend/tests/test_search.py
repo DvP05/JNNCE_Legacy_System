@@ -125,3 +125,62 @@ def test_top_entities(session, client):
     assert client.get("/api/branches/CSE/top-entities", params={"kind": "honor_type"}).status_code == 422
     assert client.get("/api/branches/CSE/top-entities", params={"kind": "course", "limit": 51}).status_code == 422
     assert client.get("/api/branches/NOPE/top-entities", params={"kind": "course"}).status_code == 404
+
+
+def test_trigram_kannada_whole_word():
+    w = "ಕನ್ನಡ"
+    assert similarity(w, w) == 1.0
+    assert trigrams(w) == {("  " + w + " ")[i : i + 3] for i in range(len(w) + 1)}
+    assert "  " + w[0] in trigrams(w) and (w[-2:] + " ") in trigrams(w)
+
+
+def test_sub_k_order_is_masked(session, client):
+    b = make_branch(session)
+    # "Role Alpha": 1 public + 1 aggregate (2 holders); "Role Delta": 1 public + 2 (3 holders)
+    for name, extra in (("Role Alpha", 1), ("Role Delta", 2)):
+        pub = make_person(session, b, f"pub {name}", Visibility.public_campus)
+        add_job(session, pub, role=name)
+        for i in range(extra):
+            add_job(session, make_person(session, b, f"x{name}{i}", Visibility.aggregate_only), role=name)
+    session.commit()
+    r = client.get("/api/search", params={"q": "role", "branch_code": "CSE"}).json()
+    assert [h["name"] for h in r] == ["Role Alpha", "Role Delta"]
+    assert all(h["people"] is None for h in r)
+    t = client.get("/api/branches/CSE/top-entities", params={"kind": "role"}).json()
+    assert [h["name"] for h in t] == ["Role Alpha", "Role Delta"]
+
+
+def test_same_person_via_two_sources_counts_once(session):
+    b = make_branch(session)
+    e = resolve_entity(session, EntityKind.skill, "Dupskill")
+    for i in range(4):
+        p = make_person(session, b, f"D{i}")
+        ev = Event(person_id=p.id, kind=EventKind.course, entity_id=e.id, semester=3)
+        session.add(ev)
+        session.flush()
+        session.add(EventSkill(event_id=ev.id, entity_id=e.id))
+    session.commit()
+    assert e.id not in set(session.scalars(safe_entities(b.id)))
+
+
+def test_other_branch_holders_excluded(session):
+    b = make_branch(session)
+    other = make_branch(session, "ECE")
+    e = resolve_entity(session, EntityKind.course, "Cross Branch")
+    for br, n in ((b, 3), (other, 2)):
+        for i in range(n):
+            add_course(session, make_person(session, br, f"{br.code}{i}"), "Cross Branch")
+    session.commit()
+    assert e.id not in set(session.scalars(safe_entities(b.id)))
+
+
+def test_uncounted_public_holder_does_not_make_role_safe(session):
+    b = make_branch(session)
+    p = Person(branch_id=b.id, display_name="Fake", batch_year=2022,
+               visibility=Visibility.public_campus, origin=PersonOrigin.self_service)
+    session.add(p)
+    session.flush()
+    add_job(session, p, role="Ghost Role")
+    session.commit()
+    e = resolve_entity(session, EntityKind.role, "Ghost Role")
+    assert e.id not in set(session.scalars(safe_entities(b.id)))
