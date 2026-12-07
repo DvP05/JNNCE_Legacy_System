@@ -46,6 +46,25 @@ export type RoleSummary = {
   people: number | null;
 };
 
+export type EntityKind =
+  | "course"
+  | "skill"
+  | "company"
+  | "role"
+  | "project_domain"
+  | "honor_type"
+  | "certification"
+  | "program";
+
+/** A safe-vocabulary entity (search / top-entities). people is null below K_MIN. */
+export type SearchHit = {
+  kind: EntityKind;
+  key: string;
+  name: string;
+  people: number | null;
+  href: string | null;
+};
+
 export type TwinQuery = {
   branch_code: string;
   semester: number;

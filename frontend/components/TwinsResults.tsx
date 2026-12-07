@@ -1,6 +1,11 @@
 import { ShareBar } from "@/components/ShareBar";
 import { TwinCard } from "@/components/TwinCard";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import type { TwinsResult } from "@/lib/api";
+
+const sectionTitle =
+  "break-words font-display text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-ink";
 
 export function TwinsResults({ result }: { result: TwinsResult }) {
   const dist =
@@ -9,40 +14,46 @@ export function TwinsResults({ result }: { result: TwinsResult }) {
       : [];
 
   return (
-    <section className="space-y-6">
+    <section aria-label="Results" className="min-w-0 space-y-10">
       {result.unknown_items.length > 0 && (
-        <p className="break-words text-sm text-muted-foreground">
+        <p className="break-words text-sm text-ink-muted">
           {`Not in our records yet: ${result.unknown_items.join(", ")}`}
         </p>
       )}
       {result.suppressed ? (
-        <p className="rounded-lg border bg-muted/50 p-4 text-sm text-muted-foreground">
-          Not enough similar seniors yet to show where people like you ended up.
-        </p>
+        <div className="min-w-0 space-y-3 border-t border-rule pt-6">
+          <h2 className={sectionTitle}>Outcomes held back.</h2>
+          <p className="max-w-[55ch] text-ink-muted">
+            Not enough similar seniors yet to show where people like you ended up.
+          </p>
+          <Button href="/roles" variant="secondary">
+            Browse roles instead
+          </Button>
+        </div>
       ) : (
         dist.length > 0 && (
-          <div>
-            <h2 className="text-lg font-semibold">
+          <Card as="div" className="space-y-5">
+            <h2 className={sectionTitle}>
               {`Where ${result.neighbourhood} similar seniors ended up`}
             </h2>
-            <ul className="mt-2 space-y-3">
+            <ul className="space-y-4">
               {dist.map(([name, count]) => (
                 <li key={name} className="min-w-0">
-                  <div className="break-words text-sm font-medium">{name}</div>
                   <ShareBar
+                    label={name}
                     people={count}
                     share={count / (result.neighbourhood as number)}
                   />
                 </li>
               ))}
             </ul>
-          </div>
+          </Card>
         )
       )}
       {result.twins.length > 0 && (
-        <div>
-          <h2 className="text-lg font-semibold">Your twins</h2>
-          <ul className="mt-2 grid grid-cols-1 gap-3">
+        <div className="min-w-0 space-y-5">
+          <h2 className={sectionTitle}>Your twins</h2>
+          <ul className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             {result.twins.map((t) => (
               <TwinCard key={t.person_id} twin={t} />
             ))}

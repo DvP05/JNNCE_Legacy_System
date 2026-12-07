@@ -2,6 +2,12 @@
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { TwinsResults } from "@/components/TwinsResults";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Eyebrow } from "@/components/ui/Eyebrow";
+import { Field } from "@/components/ui/Field";
+import { Page } from "@/components/ui/Page";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ApiError, postTwins, type TwinsResult } from "@/lib/api";
 
 export default function TwinsPage() {
@@ -9,6 +15,9 @@ export default function TwinsPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
+  // Validation belongs to the items field (Field renders it as the one alert);
+  // server/network failures are a separate page-level alert.
+  const [fieldError, setFieldError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TwinsResult | null>(null);
 
@@ -23,6 +32,7 @@ export default function TwinsPage() {
     }
     setTags(next);
     setDraft("");
+    if (next.length > 0) setFieldError(null);
     return next;
   }
 
@@ -39,7 +49,7 @@ export default function TwinsPage() {
     e.preventDefault();
     const items = draft.trim() ? addTags(draft) : tags;
     if (items.length === 0) {
-      setError("Add at least one course, skill or project.");
+      setFieldError("Add at least one course, skill or project.");
       return;
     }
     setLoading(true);
@@ -59,83 +69,99 @@ export default function TwinsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-8 px-4 py-8">
-      <header>
-        <h1 className="text-2xl font-bold">Find my twins</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Tell us where you are. We find seniors who looked like you at the same
-          point (CSE) and show what they did next.
-        </p>
-      </header>
+    <Page>
+      <PageHeader
+        eyebrow="Path Twins · CSE"
+        title="Find my twins"
+        description="Tell us where you are. We find seniors who looked like you at the same point (CSE) and show what they did next."
+      />
 
-      <form onSubmit={onSubmit} className="space-y-4">
-        <div>
-          <label htmlFor="semester" className="block text-sm font-medium">
-            Semester
-          </label>
-          <select
-            id="semester"
-            value={semester}
-            onChange={(e) => setSemester(Number(e.target.value))}
-            className="mt-1 w-full rounded-lg border bg-background p-2 sm:w-40"
-          >
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
+      <div className="mt-12 grid gap-10 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-5">
+          <Card className="lg:sticky lg:top-6">
+            <form onSubmit={onSubmit} noValidate className="space-y-6">
+              <Field
+                as="select"
+                label="Semester"
+                value={semester}
+                onChange={(e) => setSemester(Number(e.target.value))}
+                className="sm:max-w-40"
+              >
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </Field>
+              <div className="min-w-0">
+                <Field
+                  label="Courses, skills, projects"
+                  hint="Type one, press Enter or comma."
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={onKeyDown}
+                  placeholder="e.g. Machine Learning"
+                  autoComplete="off"
+                  error={fieldError}
+                />
+                {tags.length > 0 && (
+                  <ul aria-label="Your items" className="mt-3 flex flex-wrap gap-2">
+                    {tags.map((t) => (
+                      <li
+                        key={t}
+                        className="flex min-h-11 max-w-full items-center rounded-md border border-rule bg-paper pl-3 text-sm text-ink"
+                      >
+                        <span className="min-w-0 break-words">{t}</span>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${t}`}
+                          onClick={() => setTags(tags.filter((x) => x !== t))}
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-lg leading-none text-ink-muted transition-colors duration-150 hover:text-ink motion-reduce:transition-none"
+                        >
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <Button type="submit" disabled={loading} className="w-full sm:w-auto">
+                Find my twins
+              </Button>
+            </form>
+          </Card>
         </div>
-        <div>
-          <label htmlFor="items" className="block text-sm font-medium">
-            Courses, skills, projects
-          </label>
-          <input
-            id="items"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder="Type one, press Enter or comma"
-            className="mt-1 w-full rounded-lg border bg-background p-2"
-          />
-          {tags.length > 0 && (
-            <ul className="mt-2 flex flex-wrap gap-2">
-              {tags.map((t) => (
-                <li
-                  key={t}
-                  className="flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-sm"
-                >
-                  <span className="break-words">{t}</span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${t}`}
-                    onClick={() => setTags(tags.filter((x) => x !== t))}
-                    className="px-1 text-muted-foreground"
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
+
+        <div className="min-w-0 space-y-6 lg:col-span-7" aria-busy={loading || undefined}>
+          {loading && (
+            <p role="status" className="font-mono text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+              Finding your twins…
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-sm font-medium text-danger-ink">
+              {error}
+            </p>
+          )}
+
+          {result && !loading ? (
+            <TwinsResults result={result} />
+          ) : (
+            !loading && (
+              <div className="min-w-0 space-y-4 border-t border-rule pt-6">
+                <Eyebrow>How matching works</Eyebrow>
+                <p className="max-w-[52ch] text-ink-muted">
+                  We compare your courses, skills and projects with what each senior had done by the
+                  same semester, then show the closest matches and where they went next.
+                </p>
+                <p className="max-w-[52ch] text-ink-muted">
+                  Where people like you ended up is shown only when at least 5 similar seniors share it.
+                </p>
+              </div>
+            )
           )}
         </div>
-        <button
-          type="submit"
-          disabled={loading}
-          className="rounded-lg bg-primary px-4 py-2 text-primary-foreground disabled:opacity-60"
-        >
-          Find my twins
-        </button>
-      </form>
-
-      {loading && <p role="status">Finding your twins…</p>}
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      )}
-
-      {result && !loading && <TwinsResults result={result} />}
-    </main>
+      </div>
+    </Page>
   );
 }

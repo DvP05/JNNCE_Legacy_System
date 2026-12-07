@@ -1,13 +1,19 @@
 import { LoginForm } from "@/components/LoginForm";
+import { Card } from "@/components/ui/Card";
+import { Page } from "@/components/ui/Page";
+import { PageHeader } from "@/components/ui/PageHeader";
 
 export default function LoginPage() {
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-10">
-      <h1 className="text-2xl font-bold">Sign in</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Enter your email and we&apos;ll send you a one-time sign-in link.
-      </p>
-      <LoginForm />
-    </main>
+    <Page className="grid gap-10 lg:grid-cols-2 lg:items-start lg:gap-16">
+      <PageHeader
+        eyebrow="Sign in · no password"
+        title="Sign in"
+        description="Enter your email and we'll send you a one-time sign-in link."
+      />
+      <Card className="w-full max-w-md lg:mt-8 lg:justify-self-end">
+        <LoginForm />
+      </Card>
+    </Page>
   );
 }

@@ -6,7 +6,9 @@ import {
   parseError,
   type Me,
   type PathwayResult,
+  type EntityKind,
   type RoleSummary,
+  type SearchHit,
 } from "@/lib/api";
 
 const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:8000";
@@ -29,6 +31,18 @@ export async function serverFetch<T>(
 
 export function getRoles(branch: string): Promise<RoleSummary[]> {
   return serverFetch(`/api/branches/${encodeURIComponent(branch)}/roles`);
+}
+
+/** Safe entities of one kind, most-referenced first (people desc, name asc). */
+export function getTopEntities(
+  branch: string,
+  kind: EntityKind,
+  limit = 20,
+): Promise<SearchHit[]> {
+  const qs = new URLSearchParams({ kind, limit: String(limit) });
+  return serverFetch(
+    `/api/branches/${encodeURIComponent(branch)}/top-entities?${qs}`,
+  );
 }
 
 export function getPathway(
