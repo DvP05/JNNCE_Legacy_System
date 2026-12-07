@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.auth.routes import router as auth_router
+from app.claims.routes import router as claims_router
 from app.config import settings
 from app.db import get_session
 from app.pathway.routes import router as pathway_router
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(profile_router)
     app.include_router(trust_router)
+    app.include_router(claims_router)
 
     return app
 
