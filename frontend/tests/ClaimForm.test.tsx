@@ -87,6 +87,31 @@ describe("ClaimForm", () => {
     expect(await screen.findByText("you already have a profile")).toBeInTheDocument();
   });
 
+  it("clears the pending token on confirm success", async () => {
+    sessionStorage.setItem("pendingClaim", "tok");
+    vi.mocked(confirmClaim).mockResolvedValue({
+      id: 1,
+      display_name: "Asha Rao",
+      batch_year: 2023,
+      branch_code: "CSE",
+      visibility: "aggregate_only",
+    });
+    await ready();
+    fireEvent.click(screen.getByLabelText(REQUIRED_CONSENT));
+    fireEvent.click(screen.getByLabelText(ADULT_ATTESTATION));
+    fireEvent.click(screen.getByRole("button", { name: "Claim this profile" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/me"));
+    expect(sessionStorage.getItem("pendingClaim")).toBeNull();
+  });
+
+  it("clears the pending token on a non-401 preview failure", async () => {
+    sessionStorage.setItem("pendingClaim", "bad");
+    vi.mocked(previewClaim).mockRejectedValue(new ApiError(400, "invalid"));
+    render(<ClaimForm token="bad" />);
+    await screen.findByText(/invalid or has expired/);
+    expect(sessionStorage.getItem("pendingClaim")).toBeNull();
+  });
+
   it("signed out: stores the token and links to /login", async () => {
     vi.mocked(previewClaim).mockRejectedValue(new ApiError(401, "nope"));
     render(<ClaimForm token="tok" />);

@@ -347,3 +347,76 @@ export function confirmClaim(body: ClaimConfirm): Promise<PersonOut> {
 export function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError && e.detail ? e.detail : fallback;
 }
+
+export type StaffState = "pending" | "verified" | "all";
+export type StaffPerson = {
+  person_id: number;
+  display_name: string;
+  batch_year: number;
+  branch_code: string;
+  origin: "seed" | "import" | "self_service";
+  email: string | null;
+  counted: boolean;
+  via: TrustVia | null;
+  created_at: string;
+};
+export type ExplainerStatus = "pending" | "published" | "rejected";
+export type RoleOption = { role_key: string; role_name: string };
+export type MyExplainer = {
+  id: number;
+  role_key: string;
+  role_name: string;
+  body: string;
+  status: ExplainerStatus;
+  created_at: string;
+  decided_at: string | null;
+};
+export type StaffExplainer = MyExplainer & {
+  author_person_id: number;
+  author_display_name: string;
+  author_batch_year: number;
+  email: string | null;
+};
+
+export function listStaffPeople(state: StaffState): Promise<StaffPerson[]> {
+  return request(`/api/staff/people?state=${state}`);
+}
+
+export function verifyPerson(id: number): Promise<StaffPerson> {
+  return postJson(`/api/staff/people/${id}/verify`, {});
+}
+
+export function unverifyPerson(id: number): Promise<StaffPerson> {
+  return postJson(`/api/staff/people/${id}/unverify`, {});
+}
+
+export function createClaimLink(id: number): Promise<VouchLinkOut> {
+  return postJson(`/api/staff/people/${id}/claim-link`, {});
+}
+
+export async function publishExplainer(id: number): Promise<void> {
+  await postJson(`/api/staff/explainers/${id}/publish`, {});
+}
+
+export async function rejectExplainer(id: number): Promise<void> {
+  await postJson(`/api/staff/explainers/${id}/reject`, {});
+}
+
+export function listExplainerRoles(): Promise<RoleOption[]> {
+  return request("/api/me/explainer-roles");
+}
+
+export function listMyExplainers(): Promise<MyExplainer[]> {
+  return request("/api/me/explainers");
+}
+
+export function writeExplainer(
+  role_key: string,
+  body: string,
+): Promise<MyExplainer> {
+  return postJson("/api/me/explainers", { role_key, body });
+}
+
+export async function deleteExplainer(id: number): Promise<void> {
+  await request(`/api/me/explainers/${id}`, { method: "DELETE" });
+}

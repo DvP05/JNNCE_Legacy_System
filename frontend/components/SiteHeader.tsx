@@ -19,6 +19,7 @@ export async function SiteHeader() {
           <Link href="/roles">Roles</Link>
           <Link href="/twins">Path Twins</Link>
           {me && <Link href="/me">My profile</Link>}
+          {me?.account.role === "staff" && <Link href="/staff">Staff</Link>}
         </nav>
         <div className="ml-auto flex min-w-0 items-center gap-2 text-sm">
           {me ? (

@@ -45,6 +45,7 @@ export function ClaimForm({ token }: { token: string }) {
           sessionStorage.setItem("pendingClaim", token);
           setState({ kind: "signedout" });
         } else {
+          sessionStorage.removeItem("pendingClaim");
           setState({ kind: "invalid" });
         }
       },
@@ -69,6 +70,7 @@ export function ClaimForm({ token }: { token: string }) {
         visibility,
         consent_public_listing: listing,
       });
+      sessionStorage.removeItem("pendingClaim");
       router.push("/me");
       router.refresh();
     } catch (err) {

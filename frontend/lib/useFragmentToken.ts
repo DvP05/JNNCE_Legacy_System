@@ -15,7 +15,11 @@ export function useFragmentToken(): string | null {
     done.current = true;
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     setToken(params.get("token") ?? "");
-    window.history.replaceState(null, "", window.location.pathname);
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname,
+    );
   }, []);
   return token;
 }

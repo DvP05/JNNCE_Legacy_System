@@ -1,10 +1,17 @@
 import { redirect } from "next/navigation";
 import { DangerZone } from "@/components/DangerZone";
+import { ExplainerForm } from "@/components/ExplainerForm";
 import { PendingLinkResume } from "@/components/PendingLinkResume";
 import { ProfileForm, VisibilitySwitch } from "@/components/ProfileForm";
 import { TimelineEditor } from "@/components/TimelineEditor";
 import { TrustStatus } from "@/components/TrustStatus";
-import type { EventOut, TrustOut, VouchGiven } from "@/lib/api";
+import type {
+  EventOut,
+  MyExplainer,
+  RoleOption,
+  TrustOut,
+  VouchGiven,
+} from "@/lib/api";
 import { getMe, serverFetch } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -13,13 +20,15 @@ export default async function MePage() {
   const me = await getMe();
   if (!me) redirect("/login");
   const person = me.person;
-  const [events, trust, given] = person
+  const [events, trust, given, roles, mine] = person
     ? await Promise.all([
         serverFetch<EventOut[]>("/api/me/events"),
         serverFetch<TrustOut>("/api/me/trust"),
         serverFetch<VouchGiven[]>("/api/me/vouches-given"),
+        serverFetch<RoleOption[]>("/api/me/explainer-roles"),
+        serverFetch<MyExplainer[]>("/api/me/explainers"),
       ])
-    : [[], null, []];
+    : [[], null, [], [], []];
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-8 px-4 py-8">
@@ -45,6 +54,14 @@ export default async function MePage() {
             </h2>
             <TimelineEditor events={events} />
           </section>
+          {(roles.length > 0 || mine.length > 0) && (
+            <section aria-labelledby="explainer-h" className="space-y-3">
+              <h2 id="explainer-h" className="text-lg font-semibold">
+                Describe a day in your role
+              </h2>
+              <ExplainerForm roles={roles} mine={mine} />
+            </section>
+          )}
           <section aria-labelledby="data-h" className="space-y-3">
             <h2 id="data-h" className="text-lg font-semibold">
               Your data

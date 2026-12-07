@@ -47,6 +47,24 @@ describe("VouchConfirm", () => {
     ).toBeInTheDocument();
   });
 
+  it("clears the pending token on confirm success", async () => {
+    sessionStorage.setItem("pendingVouch", "tok");
+    vi.mocked(previewVouch).mockResolvedValue(person);
+    vi.mocked(confirmVouch).mockResolvedValue({ status: "ok" });
+    render(<VouchConfirm token="tok" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, I know them" }));
+    await screen.findByText(/Thanks — you vouched/);
+    expect(sessionStorage.getItem("pendingVouch")).toBeNull();
+  });
+
+  it("clears the pending token on a non-401 preview failure", async () => {
+    sessionStorage.setItem("pendingVouch", "bad");
+    vi.mocked(previewVouch).mockRejectedValue(new ApiError(400, "link invalid or expired"));
+    render(<VouchConfirm token="bad" />);
+    await screen.findByText(/invalid or has expired/);
+    expect(sessionStorage.getItem("pendingVouch")).toBeNull();
+  });
+
   it("signed out: stores the token and links to /login", async () => {
     vi.mocked(previewVouch).mockRejectedValue(new ApiError(401, "not signed in"));
     render(<VouchConfirm token="tok" />);
@@ -70,7 +88,7 @@ describe("VouchConfirm", () => {
 
 describe("useFragmentToken", () => {
   it("captures the token and strips the hash once under StrictMode", () => {
-    window.history.replaceState(null, "", "/vouch#token=abc123");
+    window.history.replaceState({ keep: 1 }, "", "/vouch#token=abc123");
     const spy = vi.spyOn(window.history, "replaceState");
     function Probe() {
       const t = useFragmentToken();
@@ -83,6 +101,7 @@ describe("useFragmentToken", () => {
     );
     expect(screen.getByText("token:abc123")).toBeInTheDocument();
     expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith({ keep: 1 }, "", "/vouch");
     expect(window.location.hash).toBe("");
     spy.mockRestore();
   });

@@ -1,0 +1,98 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), refresh, push: vi.fn() }),
+}));
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return { ...actual, writeExplainer: vi.fn(), deleteExplainer: vi.fn() };
+});
+
+import { ExplainerForm } from "@/components/ExplainerForm";
+import {
+  ApiError,
+  deleteExplainer,
+  writeExplainer,
+  type MyExplainer,
+} from "@/lib/api";
+
+const roles = [
+  { role_key: "backend-engineer", role_name: "Backend Engineer" },
+  { role_key: "data-analyst", role_name: "Data Analyst" },
+];
+const mine = (id: number, status: MyExplainer["status"]): MyExplainer => ({
+  id,
+  role_key: "backend-engineer",
+  role_name: "Backend Engineer",
+  body: "My day body",
+  status,
+  created_at: "2026-11-02T10:00:00Z",
+  decided_at: null,
+});
+const text = (n: number) => "a".repeat(n);
+
+describe("ExplainerForm", () => {
+  beforeEach(() => {
+    vi.mocked(writeExplainer).mockReset();
+    vi.mocked(deleteExplainer).mockReset();
+    refresh.mockReset();
+  });
+
+  it("live count disables submit outside 80-1500", () => {
+    render(<ExplainerForm roles={roles} mine={[]} />);
+    const area = screen.getByLabelText("Your day");
+    const submit = screen.getByRole("button", { name: "Send for review" });
+    expect(screen.getByText("0 / 1500")).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+    fireEvent.change(area, { target: { value: text(79) } });
+    expect(screen.getByText("79 / 1500")).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+    fireEvent.change(area, { target: { value: text(80) } });
+    expect(submit).toBeEnabled();
+    fireEvent.change(area, { target: { value: text(1500) } });
+    expect(submit).toBeEnabled();
+    fireEvent.change(area, { target: { value: text(1501) } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(area, { target: { value: "   " + text(70) + "   " } });
+    expect(submit).toBeDisabled();
+  });
+
+  it("submits the chosen role and shows Sent for review", async () => {
+    vi.mocked(writeExplainer).mockResolvedValue(mine(1, "pending"));
+    render(<ExplainerForm roles={roles} mine={[]} />);
+    fireEvent.change(screen.getByLabelText("Role"), { target: { value: "data-analyst" } });
+    fireEvent.change(screen.getByLabelText("Your day"), { target: { value: text(90) } });
+    fireEvent.click(screen.getByRole("button", { name: "Send for review" }));
+    expect(await screen.findByText("Sent for review")).toBeInTheDocument();
+    expect(writeExplainer).toHaveBeenCalledWith("data-analyst", text(90));
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("shows the API error", async () => {
+    vi.mocked(writeExplainer).mockRejectedValue(
+      new ApiError(409, "you already wrote one for this role"),
+    );
+    render(<ExplainerForm roles={roles} mine={[]} />);
+    fireEvent.change(screen.getByLabelText("Your day"), { target: { value: text(90) } });
+    fireEvent.click(screen.getByRole("button", { name: "Send for review" }));
+    expect(await screen.findByText("you already wrote one for this role")).toBeInTheDocument();
+  });
+
+  it("lists own explainers with status badges and deletes", async () => {
+    vi.mocked(deleteExplainer).mockResolvedValue();
+    render(
+      <ExplainerForm
+        roles={roles}
+        mine={[mine(1, "pending"), mine(2, "published"), mine(3, "rejected")]}
+      />,
+    );
+    expect(screen.getByText("Pending review")).toBeInTheDocument();
+    expect(screen.getByText("Published")).toBeInTheDocument();
+    expect(screen.getByText("Not published")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[1]);
+    await waitFor(() => expect(deleteExplainer).toHaveBeenCalledWith(2));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+});

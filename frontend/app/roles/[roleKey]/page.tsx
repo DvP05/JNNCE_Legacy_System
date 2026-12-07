@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ExplainerList } from "@/components/ExplainerList";
 import { PatternList } from "@/components/PatternList";
 import { SuppressedNotice } from "@/components/SuppressedNotice";
 import { ApiError, type PathwayResult } from "@/lib/api";
@@ -58,6 +59,11 @@ export default async function RolePathwayPage({
           Verified only
         </Link>
       </header>
+
+      <ExplainerList
+        roleName={data.role_name}
+        items={(data.explainers ?? []).slice(0, 3)}
+      />
 
       {data.suppressed ? (
         <SuppressedNotice cohortSize={data.cohort_size} kMin={5} />

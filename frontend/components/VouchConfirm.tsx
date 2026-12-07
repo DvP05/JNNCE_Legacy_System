@@ -35,6 +35,7 @@ export function VouchConfirm({ token }: { token: string }) {
           sessionStorage.setItem("pendingVouch", token);
           setState({ kind: "signedout" });
         } else {
+          sessionStorage.removeItem("pendingVouch");
           setState({ kind: "invalid" });
         }
       },
@@ -49,6 +50,7 @@ export function VouchConfirm({ token }: { token: string }) {
     setError(null);
     try {
       await confirmVouch(token);
+      sessionStorage.removeItem("pendingVouch");
       setState({ kind: "done", person });
     } catch (e) {
       setError(errorMessage(e, "Couldn't record your vouch — try again."));
