@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -165,7 +165,7 @@ def decide(
     return row
 
 
-def published_for_role(session: Session, role_id: int) -> list[ExplainerOut]:
+def published_for_role(session: Session, role_id: int, branch_id: int) -> list[ExplainerOut]:
     """Newest published explainers (max 3) whose author still counts."""
     rows = session.execute(
         select(RoleExplainer, Person, Entity.key)
@@ -174,7 +174,13 @@ def published_for_role(session: Session, role_id: int) -> list[ExplainerOut]:
         .where(
             RoleExplainer.role_entity_id == role_id,
             RoleExplainer.status == ExplainerStatus.published,
+            Person.branch_id == branch_id,
             counted_person(),
+            exists().where(
+                Event.person_id == Person.id,
+                Event.kind == EventKind.job,
+                Event.entity_id == RoleExplainer.role_entity_id,
+            ),
         )
         .order_by(RoleExplainer.decided_at.desc(), RoleExplainer.id.desc())
         .limit(MAX_PUBLIC)

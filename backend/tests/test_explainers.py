@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from app.config import settings
 from app.models import (
     Branch,
+    Event,
     Person,
     PersonOrigin,
     RoleExplainer,
@@ -171,8 +172,8 @@ def test_delete_own_only(session, make_member_client):
 
 
 def test_hidden_role_and_unverified_author(session, make_member_client, monkeypatch, client):
-    # Self-service author counted via verification; un-verify hides the explainer.
     b = _branch(session)
+    cohort(session, b, 5, role="Data Analyst")  # keeps the role visible
     p = Person(
         branch_id=b.id, display_name="Self", batch_year=2022,
         visibility=Visibility.public_campus, origin=PersonOrigin.self_service,
@@ -188,5 +189,28 @@ def test_hidden_role_and_unverified_author(session, make_member_client, monkeypa
     assert len(role_pathway(session, "CSE", ROLE).explainers) == 1
     p.verified_at = None
     session.commit()
-    # now uncounted: role is hidden entirely (404)
-    assert client.get(f"/api/branches/CSE/roles/{ROLE}/pathway").status_code == 404
+    r = client.get(f"/api/branches/CSE/roles/{ROLE}/pathway")
+    assert r.status_code == 200 and r.json()["explainers"] == []
+
+
+def test_explainer_branch_scoped(session, make_member_client, monkeypatch):
+    ece = make_branch(session, "ECE")
+    cohort(session, ece, 5, role="Data Analyst")
+    cohort(session, _branch(session), 5, role="Data Analyst")
+    p = make_person(session, ece, "Ece Author")
+    add_job(session, p, "Data Analyst")
+    session.commit()
+    a = attach_account(session, p, "ece@example.com")
+    _publish(session, make_member_client, monkeypatch, _write(a).json()["id"])
+    assert role_pathway(session, "CSE", ROLE).explainers == []
+    assert len(role_pathway(session, "ECE", ROLE).explainers) == 1
+
+
+def test_explainer_hidden_when_author_no_longer_holds_role(session, make_member_client, monkeypatch):
+    cohort(session, _branch(session), 5, role="Data Analyst")
+    p, a = _author(session)
+    _publish(session, make_member_client, monkeypatch, _write(a).json()["id"])
+    assert len(role_pathway(session, "CSE", ROLE).explainers) == 1
+    session.query(Event).filter_by(person_id=p.id).delete()
+    session.commit()
+    assert role_pathway(session, "CSE", ROLE).explainers == []

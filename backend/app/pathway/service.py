@@ -185,7 +185,7 @@ def role_pathway(
             company_segments=[],
             ppo_companies=[],
             seniors=[],
-            explainers=published_for_role(session, role.id),
+            explainers=published_for_role(session, role.id, branch.id),
         )
 
     n = cohort_size
@@ -300,7 +300,7 @@ def role_pathway(
         company_segments=company_segments,
         ppo_companies=ppo_companies,
         seniors=seniors,
-        explainers=published_for_role(session, role.id),
+        explainers=published_for_role(session, role.id, branch.id),
     )
 
 
