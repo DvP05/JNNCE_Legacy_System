@@ -1,0 +1,163 @@
+from datetime import date
+
+from app.entities import resolve_entity
+from app.explore.river import build_river
+from app.models import (
+    CompanySegment, EntityKind, Event, EventKind, Person, Visibility,
+)
+from app.seed import seed_demo
+from tests.test_counted import BODY
+from tests.test_pathway_service import add_job, make_branch, make_person
+
+K = 5
+
+
+def rows(n, a="P", b="S", c="R"):
+    return [(a, b, c)] * n
+
+
+def by_id(nodes):
+    return {n.id: n.people for n in nodes}
+
+
+# ---- pure ----
+def test_fold_other_at_each_stage_and_drop_small_other():
+    data = rows(5, "P1", "S1", "R1") + rows(3, "P2", "S1", "R1") + rows(2, "P3", "S1", "R1")
+    nodes, links, hidden = build_river(data, K)
+    # P2 (3) + P3 (2) fold into Other (5) at stage 1
+    assert by_id(nodes)["1:Other"] == 5 and by_id(nodes)["1:P1"] == 5
+    # a tiny Other (<K) is dropped with its people
+    data = rows(5, "P1", "S1", "R1") + rows(3, "P2", "S1", "R1") + rows(1, "P3", "S1", "R1")
+    nodes, links, hidden = build_river(data, K)
+    assert "1:Other" not in by_id(nodes)
+    assert by_id(nodes)["1:P1"] == 5 and sum(l.people for l in links if l.source.startswith("1:")) == 5
+    data = rows(5, "P", "S1", "R1") + rows(2, "P", "S2", "R1") + rows(3, "P", "S3", "R1")
+    assert by_id(build_river(data, K)[0])["2:Other"] == 5
+    data = rows(5, "P", "S", "R1") + rows(2, "P", "S", "R2") + rows(3, "P", "S", "R3")
+    assert by_id(build_river(data, K)[0])["3:Other"] == 5
+
+
+def test_link_of_four_withheld_counted_hidden():
+    data = rows(6, "P1", "S1", "R1") + rows(6, "P2", "S2", "R1") + rows(4, "P1", "S2", "R1")
+    nodes, links, hidden = build_river(data, K)
+    ids = by_id(nodes)
+    assert ids["1:P1"] == 10 and ids["2:S2"] == 10  # both endpoints >= K
+    assert ("1:P1", "2:S2") not in {(l.source, l.target) for l in links}
+    assert hidden == 1
+    assert all(l.people >= K for l in links)
+
+
+def test_nodes_without_links_dropped():
+    # every stage-2 value has 5 people, but each splits 3/2 over stage 3 -> after
+    # folding, stage-3 R values fold into Other(5); stage 1 spread kills links
+    data = [(f"P{i}", "S", "R") for i in range(5)]  # each P has 1 person -> Other(5)
+    nodes, links, hidden = build_river(data, K)
+    assert {n.id for n in nodes} == {"1:Other", "2:S", "3:R"}
+    data = [("A", "S", "R")] * 5 + [("B", "T", "R")] * 5 + [("A", "T", "R")] * 1
+    nodes, links, hidden = build_river(data, K)
+    used = {l.source for l in links} | {l.target for l in links}
+    assert {n.id for n in nodes} == used
+
+
+def test_deterministic_ordering():
+    data = rows(5, "B", "S", "R") + rows(7, "A", "S", "R") + rows(5, "C", "S", "R")
+    n1, l1, _ = build_river(data, K)
+    n2, l2, _ = build_river(list(reversed(data)), K)
+    assert n1 == n2 and l1 == l2
+    assert [n.id for n in n1 if n.stage == 1] == ["1:A", "1:B", "1:C"]
+    assert [(l.source) for l in l1 if l.target == "2:S"] == ["1:A", "1:B", "1:C"]
+
+
+# ---- API ----
+def seed_river(session, n=6, vis=Visibility.public_campus, prefix="W", branch=None,
+               project="Web Development", company="Infosys", role="Software Engineer"):
+    b = branch or make_branch(session)
+    ps = []
+    for i in range(n):
+        p = make_person(session, b, f"{prefix}{i}", vis)
+        pe = resolve_entity(session, EntityKind.project_domain, project)
+        session.add(Event(person_id=p.id, kind=EventKind.project, entity_id=pe.id, semester=4))
+        c = resolve_entity(session, EntityKind.company, company)
+        c.segment = CompanySegment.service
+        session.add(Event(person_id=p.id, kind=EventKind.internship, entity_id=c.id,
+                          org_entity_id=c.id, semester=6))
+        add_job(session, p, role=role)
+        ps.append(p)
+    session.flush()
+    return b, ps
+
+
+def test_river_basic_api(session, client):
+    seed_river(session)
+    session.commit()
+    j = client.get("/api/branches/CSE/river").json()
+    assert j["suppressed"] is False and j["total_people"] == 6
+    assert {n["id"] for n in j["nodes"]} == {
+        "1:Web Development", "2:Service", "3:Software Engineer"}
+    assert [l["people"] for l in j["links"]] == [6, 6]
+    assert j["highlight_role_key"] is None
+
+
+def test_river_seed(session, client):
+    seed_demo(session)
+    session.commit()
+    j = client.get("/api/branches/CSE/river").json()
+    assert j["nodes"] and j["links"]
+    assert all(l["people"] >= K for l in j["links"])
+    assert sum(n["people"] for n in j["nodes"] if n["stage"] == 1) <= j["total_people"]
+    assert j["total_people"] >= K
+
+
+def test_uncounted_members_do_not_change(session, client, make_member_client):
+    seed_river(session)
+    session.commit()
+    before = client.get("/api/branches/CSE/river").json()
+    for i in range(6):
+        c = make_member_client(f"u{i}@example.com")
+        r = c.post("/api/me/profile", json={**BODY, "display_name": f"U {i}"})
+        p = session.get(Person, r.json()["id"])
+        add_job(session, p, role="Ghost Role")
+    session.commit()
+    assert client.get("/api/branches/CSE/river").json() == before
+
+
+def test_aggregate_only_counted_but_never_named(session, client):
+    seed_river(session, n=6, vis=Visibility.aggregate_only, prefix="Secretname")
+    session.commit()
+    r = client.get("/api/branches/CSE/river")
+    assert r.json()["total_people"] == 6
+    assert "Secretname" not in r.text
+
+
+def test_earliest_outcome_rule(session, client):
+    b, ps = seed_river(session, n=5)
+    for p in ps:
+        hs = resolve_entity(session, EntityKind.college, "Some University") \
+            if hasattr(EntityKind, "college") else None
+        session.add(Event(person_id=p.id, kind=EventKind.other_outcome, title="Startup",
+                          start_date=date(2030, 1, 1)))
+        for e in session.query(Event).filter_by(person_id=p.id, kind=EventKind.job):
+            e.start_date = date(2024, 6, 1)
+    session.commit()
+    j = client.get("/api/branches/CSE/river").json()
+    labels = {n["label"] for n in j["nodes"] if n["stage"] == 3}
+    assert labels == {"Software Engineer"}
+
+
+def test_unknown_role_and_branch_404(session, client):
+    seed_river(session)
+    session.commit()
+    assert client.get("/api/branches/CSE/river", params={"role_key": "nope"}).status_code == 404
+    assert client.get("/api/branches/XXX/river").status_code == 404
+    ok = client.get("/api/branches/CSE/river", params={"role_key": "software-engineer"})
+    assert ok.status_code == 200 and ok.json()["highlight_role_key"] == "software-engineer"
+
+
+def test_small_branch_suppressed(session, client):
+    seed_river(session, n=4)
+    session.commit()
+    j = client.get("/api/branches/CSE/river").json()
+    assert j == {
+        "branch_code": "CSE", "total_people": None, "nodes": [], "links": [],
+        "hidden_links": 0, "suppressed": True, "highlight_role_key": None,
+    }

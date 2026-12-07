@@ -12,6 +12,7 @@ from app.db import get_session
 from app.explainers.routes import router as explainers_router
 from app.pathway.routes import router as pathway_router
 from app.profile.routes import router as profile_router
+from app.explore.routes import router as explore_router
 from app.search.routes import router as search_router
 from app.trust.routes import router as trust_router
 from app.security import OriginGuardMiddleware
@@ -54,6 +55,7 @@ def create_app() -> FastAPI:
     app.include_router(claims_router)
     app.include_router(explainers_router)
     app.include_router(search_router)
+    app.include_router(explore_router)
 
     return app
 

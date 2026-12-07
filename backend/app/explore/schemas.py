@@ -1,0 +1,26 @@
+from typing import Literal
+
+from pydantic import BaseModel
+
+
+class RiverNode(BaseModel):
+    id: str
+    stage: Literal[1, 2, 3]
+    label: str
+    people: int
+
+
+class RiverLink(BaseModel):
+    source: str
+    target: str
+    people: int
+
+
+class RiverResult(BaseModel):
+    branch_code: str
+    total_people: int | None
+    nodes: list[RiverNode]
+    links: list[RiverLink]
+    hidden_links: int
+    suppressed: bool
+    highlight_role_key: str | None
