@@ -1,3 +1,5 @@
+from sqlalchemy import func
+
 from app.models import Account, Consent, Event, LoginToken, Person
 from app.pathway.service import role_pathway
 from tests.test_pathway_service import add_job, make_branch, make_person
@@ -49,6 +51,9 @@ def test_delete_erases_person_and_events(member_client, make_member_client, sess
         add_job(session, make_person(session, branch, f"Peer {i}"), role="Data Analyst", company="Acme")
     session.commit()
     assert member_client.post("/api/me/profile", json=BODY).status_code == 201
+    # staff-verified, so this self-service member counts toward the cohort (RB1)
+    session.query(Person).filter_by(display_name="Asha Rao").one().verified_at = func.now()
+    session.commit()
     r = member_client.post(
         "/api/me/events", json={"kind": "job", "name": "Data Analyst", "org_name": "Acme"}
     )

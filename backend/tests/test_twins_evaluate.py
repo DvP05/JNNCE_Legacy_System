@@ -1,7 +1,7 @@
 from datetime import date
 
 from app.entities import resolve_entity
-from app.models import Branch, EntityKind, Event, EventKind, Person, Visibility
+from app.models import Branch, EntityKind, Event, EventKind, Person, PersonOrigin, Visibility
 from app.seed import seed_demo
 from app.twins.evaluate import TwinsEval, evaluate_twins
 
@@ -12,7 +12,8 @@ def _unique_people(session, n=6):
     session.flush()
     for i in range(n):
         p = Person(
-            branch_id=b.id, display_name=f"P{i}", batch_year=2022, visibility=Visibility.public_campus
+            branch_id=b.id, display_name=f"P{i}", batch_year=2022,
+            visibility=Visibility.public_campus, origin=PersonOrigin.seed,
         )
         session.add(p)
         session.flush()

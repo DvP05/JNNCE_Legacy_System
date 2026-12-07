@@ -11,6 +11,7 @@ from app.models import (
     Event,
     EventKind,
     Person,
+    PersonOrigin,
     Visibility,
 )
 from app.twins.schemas import TwinQuery
@@ -25,7 +26,8 @@ def branch(session: Session, code: str = "CSE") -> Branch:
 
 
 def person(session, b, name, vis=Visibility.public_campus, batch=2022, graduated=True):
-    p = Person(branch_id=b.id, display_name=name, batch_year=batch, visibility=vis)
+    p = Person(branch_id=b.id, display_name=name, batch_year=batch, visibility=vis,
+               origin=PersonOrigin.seed)
     session.add(p)
     session.flush()
     if graduated:

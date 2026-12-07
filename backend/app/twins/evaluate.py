@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import OUTCOME_KINDS, Branch, Entity, Event, EventSkill, Person
+from app.privacy import counted_person
 from app.twins.service import resolve_items, latest_outcome_label, rank_candidates
 
 MAX_ITEMS = 50
@@ -73,6 +74,7 @@ def evaluate_twins(session: Session, branch_code: str, semester: int, k: int = 5
             select(Person.id)
             .where(
                 Person.branch_id == branch.id,
+                counted_person(),
                 select(Event.id)
                 .where(Event.person_id == Person.id, Event.kind.in_(OUTCOME_KINDS))
                 .exists(),
