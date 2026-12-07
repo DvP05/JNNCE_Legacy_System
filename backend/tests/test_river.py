@@ -37,14 +37,39 @@ def test_fold_other_at_each_stage_and_drop_small_other():
     assert by_id(build_river(data, K)[0])["3:Other"] == 5
 
 
-def test_link_of_four_withheld_counted_hidden():
+def check_conservation(nodes, links):
+    for n in nodes:
+        if n.stage > 1:
+            assert n.people == sum(l.people for l in links if l.target == n.id), n
+        if n.stage < 3:
+            assert n.people == sum(l.people for l in links if l.source == n.id), n
+        assert n.people >= K
+
+
+def test_link_of_four_withheld_and_flows_conserved():
     data = rows(6, "P1", "S1", "R1") + rows(6, "P2", "S2", "R1") + rows(4, "P1", "S2", "R1")
     nodes, links, hidden = build_river(data, K)
-    ids = by_id(nodes)
-    assert ids["1:P1"] == 10 and ids["2:S2"] == 10  # both endpoints >= K
-    assert ("1:P1", "2:S2") not in {(l.source, l.target) for l in links}
+    # the 4-person link is withheld and those people removed: no subtraction leak
     assert hidden == 1
+    assert by_id(nodes)["1:P1"] == 6 and by_id(nodes)["2:S2"] == 6
+    assert ("1:P1", "2:S2") not in {(l.source, l.target) for l in links}
+    check_conservation(nodes, links)
+
+
+def test_fixpoint_cascade():
+    # removing the 4-link people drops 2:S2->3:R2 below K, which cascades
+    data = (rows(5, "P1", "S1", "R1") + rows(4, "P2", "S2", "R2") + rows(1, "P3", "S2", "R2")
+            + rows(5, "P1", "S2", "R2"))
+    nodes, links, hidden = build_river(data, K)
+    check_conservation(nodes, links)
     assert all(l.people >= K for l in links)
+
+
+def test_role_key_only_on_roles():
+    data = rows(5, "P", "S", "R") + rows(5, "P", "S", "Other paths")
+    nodes, _, _ = build_river(data, K, {"R": "r-key"})
+    keys = {n.label: n.role_key for n in nodes}
+    assert keys["R"] == "r-key" and keys["Other paths"] is None and keys["P"] is None
 
 
 def test_nodes_without_links_dropped():
@@ -102,10 +127,19 @@ def test_river_seed(session, client):
     seed_demo(session)
     session.commit()
     j = client.get("/api/branches/CSE/river").json()
-    assert j["nodes"] and j["links"]
+    # NOTE: with RC3 pruning the sparse demo seed currently yields an empty river
+    # (suppressed); invariants must hold either way, and nothing may leak.
+    if j["suppressed"]:
+        assert j["total_people"] is None and not j["nodes"] and not j["links"]
+        return
     assert all(l["people"] >= K for l in j["links"])
+    assert j["total_people"] == sum(n["people"] for n in j["nodes"] if n["stage"] == 1)
+    for n in j["nodes"]:
+        if n["stage"] > 1:
+            assert n["people"] == sum(l["people"] for l in j["links"] if l["target"] == n["id"])
+        if n["stage"] < 3:
+            assert n["people"] == sum(l["people"] for l in j["links"] if l["source"] == n["id"])
     assert sum(n["people"] for n in j["nodes"] if n["stage"] == 1) <= j["total_people"]
-    assert j["total_people"] >= K
 
 
 def test_uncounted_members_do_not_change(session, client, make_member_client):
@@ -129,19 +163,40 @@ def test_aggregate_only_counted_but_never_named(session, client):
     assert "Secretname" not in r.text
 
 
-def test_earliest_outcome_rule(session, client):
+def _outcome_case(session, client, job_date, other_date):
     b, ps = seed_river(session, n=5)
     for p in ps:
-        hs = resolve_entity(session, EntityKind.college, "Some University") \
-            if hasattr(EntityKind, "college") else None
         session.add(Event(person_id=p.id, kind=EventKind.other_outcome, title="Startup",
-                          start_date=date(2030, 1, 1)))
+                          start_date=other_date))
         for e in session.query(Event).filter_by(person_id=p.id, kind=EventKind.job):
-            e.start_date = date(2024, 6, 1)
+            e.start_date = job_date
     session.commit()
     j = client.get("/api/branches/CSE/river").json()
-    labels = {n["label"] for n in j["nodes"] if n["stage"] == 3}
-    assert labels == {"Software Engineer"}
+    return {n["label"] for n in j["nodes"] if n["stage"] == 3}
+
+
+def test_earliest_outcome_job_first(session, client):
+    got = _outcome_case(session, client, date(2024, 6, 1), date(2030, 1, 1))
+    assert got == {"Software Engineer"}
+
+
+def test_earliest_outcome_other_first(session, client):
+    got = _outcome_case(session, client, date(2030, 1, 1), date(2024, 6, 1))
+    assert got == {"Other paths"}
+
+
+def test_earliest_outcome_null_date_last(session, client):
+    got = _outcome_case(session, client, None, date(2024, 6, 1))
+    assert got == {"Other paths"}
+
+
+def test_company_without_segment_is_unlisted(session, client):
+    b, ps = seed_river(session, n=5, company="Mystery Co")
+    c = resolve_entity(session, EntityKind.company, "Mystery Co")
+    c.segment = None
+    session.commit()
+    j = client.get("/api/branches/CSE/river").json()
+    assert "2:Unlisted company" in {n["id"] for n in j["nodes"]}
 
 
 def test_unknown_role_and_branch_404(session, client):

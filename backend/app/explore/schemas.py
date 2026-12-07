@@ -8,6 +8,7 @@ class RiverNode(BaseModel):
     stage: Literal[1, 2, 3]
     label: str
     people: int
+    role_key: str | None = None
 
 
 class RiverLink(BaseModel):

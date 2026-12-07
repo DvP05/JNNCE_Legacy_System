@@ -2,11 +2,14 @@
 
 Population = counted graduates (>= 1 outcome event) of the branch. Per stage,
 values shared by fewer than K_MIN people fold into "Other"; an "Other" that is
-itself below K_MIN is dropped along with its people. Links (stage 1->2, 2->3)
-shared by fewer than K_MIN people are withheld and counted in ``hidden_links``;
-nodes left without any link are dropped. ``node.people`` is the number of
-(retained) people whose path passes through the node, counted before link
-withholding; every surviving node has a link, so it is >= K_MIN.
+itself below K_MIN is dropped with its people. Then, to a fixpoint: every link
+(stage 1->2, 2->3) shared by fewer than K_MIN people is withheld and every
+person whose path uses a withheld link is removed; counts are recomputed until
+all remaining links are >= K_MIN. node.people is computed from the retained
+people only, so flows are conserved (in-links = out-links = node.people) and a
+withheld link cannot be recovered by subtraction. ``hidden_links`` is the number
+of distinct links withheld across all iterations; ``total_people`` is the
+number of retained people (the original population is never exposed).
 """
 
 from collections import Counter, defaultdict
@@ -16,22 +19,26 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.explore.schemas import RiverLink, RiverNode, RiverResult
-from app.models import OUTCOME_KINDS, Branch, Entity, Event, EventKind, Person
+from app.models import OUTCOME_KINDS, Branch, Entity, EntityKind, Event, EventKind, Person
 from app.pathway.service import SEGMENT_NAMES, list_roles
 from app.privacy import counted_person
 
 OTHER = "Other"
 NO_PROJECT = "No project yet"
 NO_INTERNSHIP = "No internship"
+UNLISTED = "Unlisted company"
 HIGHER_STUDIES = "Higher studies"
 OTHER_PATHS = "Other paths"
 MAX_PROJECT_SEMESTER = 6
 
 
 def build_river(
-    rows: list[tuple[str, str, str]], k_min: int
+    rows: list[tuple[str, str, str]],
+    k_min: int,
+    role_keys: dict[str, str] | None = None,
 ) -> tuple[list[RiverNode], list[RiverLink], int]:
     """rows: one (stage1, stage2, stage3) label tuple per person."""
+    role_keys = role_keys or {}
     folded = [list(r) for r in rows]
     for s in range(3):
         counts = Counter(r[s] for r in folded)
@@ -44,30 +51,36 @@ def build_river(
         if 0 < n_other < k_min:
             folded = [r for r in folded if r[s] != OTHER]
 
-    node_people: dict[tuple[int, str], int] = Counter()
-    link_people: Counter = Counter()
+    def links_of(r):
+        return ((1, r[0]), (2, r[1])), ((2, r[1]), (3, r[2]))
+
+    withheld: set = set()
+    while True:
+        link_people: Counter = Counter(l for r in folded for l in links_of(r))
+        small = {l for l, p in link_people.items() if p < k_min}
+        if not small:
+            break
+        withheld |= small
+        folded = [r for r in folded if not (set(links_of(r)) & small)]
+    hidden = len(withheld)
+
+    node_people: Counter = Counter()
     for r in folded:
         for s in range(3):
             node_people[(s + 1, r[s])] += 1
-        link_people[((1, r[0]), (2, r[1]))] += 1
-        link_people[((2, r[1]), (3, r[2]))] += 1
-
-    kept = {l: p for l, p in link_people.items() if p >= k_min}
-    hidden = len(link_people) - len(kept)
-    used = {n for l in kept for n in l}
-    nodes_sorted = sorted(
-        (n for n in node_people if n in used),
-        key=lambda n: (n[0], -node_people[n], n[1]),
-    )
+    nodes_sorted = sorted(node_people, key=lambda n: (n[0], -node_people[n], n[1]))
     order = {n: i for i, n in enumerate(nodes_sorted)}
     nodes = [
-        RiverNode(id=f"{s}:{label}", stage=s, label=label, people=node_people[(s, label)])
+        RiverNode(
+            id=f"{s}:{label}", stage=s, label=label, people=node_people[(s, label)],
+            role_key=role_keys.get(label) if s == 3 and label != OTHER else None,
+        )
         for s, label in nodes_sorted
     ]
     links = [
         RiverLink(source=f"{a[0]}:{a[1]}", target=f"{b[0]}:{b[1]}", people=p)
         for (a, b), p in sorted(
-            kept.items(), key=lambda kv: (order[kv[0][0]], order[kv[0][1]])
+            link_people.items(), key=lambda kv: (order[kv[0][0]], order[kv[0][1]])
         )
     ]
     return nodes, links, hidden
@@ -144,9 +157,16 @@ def _person_rows(session: Session, branch_id: int) -> list[tuple[str, str, str]]
         s2 = NO_INTERNSHIP
         if fi is not None:
             seg = segments.get(fi.org_entity_id)
-            s2 = SEGMENT_NAMES[seg.value] if seg is not None else OTHER
+            s2 = SEGMENT_NAMES[seg.value] if seg is not None else UNLISTED
         out.append((s1, s2, s3))
     return out
+
+
+def _role_keys(session: Session) -> dict[str, str]:
+    return {
+        e.name: e.key
+        for e in session.scalars(select(Entity).where(Entity.kind == EntityKind.role))
+    }
 
 
 def river_for_branch(
@@ -167,8 +187,14 @@ def river_for_branch(
             branch_code=branch.code, total_people=None, nodes=[], links=[],
             hidden_links=0, suppressed=True, highlight_role_key=role_key,
         )
-    nodes, links, hidden = build_river(rows, k)
+    nodes, links, hidden = build_river(rows, k, _role_keys(session))
+    total = sum(n.people for n in nodes if n.stage == 1)
+    if total < k:
+        return RiverResult(
+            branch_code=branch.code, total_people=None, nodes=[], links=[],
+            hidden_links=0, suppressed=True, highlight_role_key=role_key,
+        )
     return RiverResult(
-        branch_code=branch.code, total_people=len(rows), nodes=nodes, links=links,
+        branch_code=branch.code, total_people=total, nodes=nodes, links=links,
         hidden_links=hidden, suppressed=False, highlight_role_key=role_key,
     )
