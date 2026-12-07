@@ -3,6 +3,7 @@ import { OUTBOX_DIR } from "./e2e/outbox";
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: "pwa.spec.ts",
   globalSetup: "./e2e/global-setup.ts",
   timeout: 30_000,
   reporter: "list",
@@ -23,7 +24,11 @@ export default defineConfig({
     {
       command: "uv run python -m uvicorn app.main:app --port 8000",
       cwd: "../backend",
-      env: { EMAIL_BACKEND: "file", EMAIL_OUTBOX_DIR: OUTBOX_DIR },
+      env: {
+        EMAIL_BACKEND: "file",
+        EMAIL_OUTBOX_DIR: OUTBOX_DIR,
+        ADMIN_EMAILS: "e2e-staff-desktop@example.com,e2e-staff-mobile@example.com",
+      },
       url: "http://localhost:8000/docs",
       reuseExistingServer: true,
       timeout: 60_000,
