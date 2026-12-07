@@ -12,6 +12,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     func,
     text,
@@ -81,6 +82,23 @@ class ConsentPurpose(enum.StrEnum):
     public_campus_listing = "public_campus_listing"
 
 
+class PersonOrigin(enum.StrEnum):
+    seed = "seed"
+    import_ = "import"
+    self_service = "self_service"
+
+
+class LinkPurpose(enum.StrEnum):
+    vouch = "vouch"
+    claim = "claim"
+
+
+class ExplainerStatus(enum.StrEnum):
+    pending = "pending"
+    published = "published"
+    rejected = "rejected"
+
+
 OUTCOME_KINDS: frozenset[EventKind] = frozenset(
     {EventKind.job, EventKind.higher_study, EventKind.other_outcome}
 )
@@ -124,6 +142,16 @@ class Person(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
+    )
+    origin: Mapped[PersonOrigin] = mapped_column(
+        _enum(PersonOrigin, "person_origin"),
+        server_default=PersonOrigin.self_service.value,
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    verified_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("account.id", ondelete="SET NULL"), nullable=True
     )
 
 
@@ -270,4 +298,94 @@ class Consent(Base):
     )
     withdrawn_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+
+
+class Vouch(Base):
+    __tablename__ = "vouch"
+    __table_args__ = (
+        CheckConstraint(
+            "voucher_person_id <> vouchee_person_id", name="ck_vouch_not_self"
+        ),
+        Index(
+            "uq_vouch_active_pair",
+            "voucher_person_id",
+            "vouchee_person_id",
+            unique=True,
+            postgresql_where=text("withdrawn_at IS NULL"),
+        ),
+        Index("ix_vouch_vouchee_person_id", "vouchee_person_id"),
+        Index("ix_vouch_voucher_person_id", "voucher_person_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    voucher_person_id: Mapped[int] = mapped_column(
+        ForeignKey("person.id", ondelete="CASCADE")
+    )
+    vouchee_person_id: Mapped[int] = mapped_column(
+        ForeignKey("person.id", ondelete="CASCADE")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    withdrawn_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class SingleUseLink(Base):
+    __tablename__ = "single_use_link"
+    __table_args__ = (Index("ix_single_use_link_person_purpose", "person_id", "purpose"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    purpose: Mapped[LinkPurpose] = mapped_column(_enum(LinkPurpose, "link_purpose"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("person.id", ondelete="CASCADE"))
+    created_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("account.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    used_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("account.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class RoleExplainer(Base):
+    __tablename__ = "role_explainer"
+    __table_args__ = (
+        Index(
+            "uq_role_explainer_live",
+            "author_person_id",
+            "role_entity_id",
+            unique=True,
+            postgresql_where=text("status <> 'rejected'"),
+        ),
+        Index("ix_role_explainer_role_status", "role_entity_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    role_entity_id: Mapped[int] = mapped_column(ForeignKey("entity.id"))
+    author_person_id: Mapped[int] = mapped_column(
+        ForeignKey("person.id", ondelete="CASCADE")
+    )
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[ExplainerStatus] = mapped_column(
+        _enum(ExplainerStatus, "explainer_status"),
+        default=ExplainerStatus.pending,
+        server_default=ExplainerStatus.pending.value,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    decided_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("account.id", ondelete="SET NULL"), nullable=True
     )

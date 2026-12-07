@@ -16,6 +16,7 @@ from app.models import (
     EventKind,
     EventSkill,
     LoginToken,
+    PersonOrigin,
     Person,
     Verification,
     Visibility,
@@ -70,6 +71,7 @@ def create_profile(session: Session, account: Account, payload: ProfileCreate) -
         batch_year=payload.batch_year,
         visibility=payload.visibility,
         claimed=True,
+        origin=PersonOrigin.self_service,
     )
     session.add(person)
     session.flush()
