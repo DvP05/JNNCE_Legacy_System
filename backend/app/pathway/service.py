@@ -10,6 +10,7 @@ from sqlalchemy import Select, distinct, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.config import settings
+from app.explainers.service import published_for_role
 from app.models import (
     Branch,
     Channel,
@@ -184,6 +185,7 @@ def role_pathway(
             company_segments=[],
             ppo_companies=[],
             seniors=[],
+            explainers=published_for_role(session, role.id),
         )
 
     n = cohort_size
@@ -298,6 +300,7 @@ def role_pathway(
         company_segments=company_segments,
         ppo_companies=ppo_companies,
         seniors=seniors,
+        explainers=published_for_role(session, role.id),
     )
 
 

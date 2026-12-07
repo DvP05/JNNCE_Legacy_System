@@ -1,5 +1,7 @@
 from pydantic import BaseModel
 
+from app.explainers.schemas import ExplainerOut
+
 
 class PatternRow(BaseModel):
     key: str
@@ -32,6 +34,7 @@ class PathwayResult(BaseModel):
     ppo_companies: list[PatternRow]
     hidden_rows: dict[str, int]  # rows withheld (< K_MIN people), per list
     seniors: list[SeniorCard]
+    explainers: list[ExplainerOut] = []
 
 
 class RoleSummary(BaseModel):

@@ -9,6 +9,7 @@ from app.auth.routes import router as auth_router
 from app.claims.routes import router as claims_router
 from app.config import settings
 from app.db import get_session
+from app.explainers.routes import router as explainers_router
 from app.pathway.routes import router as pathway_router
 from app.profile.routes import router as profile_router
 from app.trust.routes import router as trust_router
@@ -46,6 +47,7 @@ def create_app() -> FastAPI:
     app.include_router(profile_router)
     app.include_router(trust_router)
     app.include_router(claims_router)
+    app.include_router(explainers_router)
 
     return app
 

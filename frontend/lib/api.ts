@@ -13,6 +13,15 @@ export type SeniorCard = {
   company: string | null;
 };
 
+export type ExplainerOut = {
+  id: number;
+  role_key: string;
+  author_label: string;
+  author_batch_year: number;
+  body: string;
+  published_at: string;
+};
+
 export type PathwayResult = {
   branch_code: string;
   role_key: string;
@@ -29,6 +38,7 @@ export type PathwayResult = {
   ppo_companies: PatternRow[];
   hidden_rows: Record<string, number>;
   seniors: SeniorCard[];
+  explainers: ExplainerOut[];
 };
 
 export type RoleSummary = {
