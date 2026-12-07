@@ -46,14 +46,26 @@ def check_conservation(nodes, links):
         assert n.people >= K
 
 
-def test_link_of_four_withheld_and_flows_conserved():
+def test_link_of_four_coarsened_not_inferable():
     data = rows(6, "P1", "S1", "R1") + rows(6, "P2", "S2", "R1") + rows(4, "P1", "S2", "R1")
     nodes, links, hidden = build_river(data, K)
-    # the 4-person link is withheld and those people removed: no subtraction leak
-    assert hidden == 1
-    assert by_id(nodes)["1:P1"] == 6 and by_id(nodes)["2:S2"] == 6
+    assert all(l.people >= K for l in links)
     assert ("1:P1", "2:S2") not in {(l.source, l.target) for l in links}
     check_conservation(nodes, links)
+
+
+def test_random_inputs_conserve_and_stay_k_safe():
+    import random
+
+    rng = random.Random(7)
+    for _ in range(200):
+        data = [
+            (f"P{rng.randint(0, 5)}", f"S{rng.randint(0, 3)}", f"R{rng.randint(0, 5)}")
+            for _ in range(rng.randint(0, 60))
+        ]
+        nodes, links, hidden = build_river(data, K)
+        assert all(l.people >= K for l in links)
+        check_conservation(nodes, links)
 
 
 def test_fixpoint_cascade():
@@ -63,6 +75,25 @@ def test_fixpoint_cascade():
     nodes, links, hidden = build_river(data, K)
     check_conservation(nodes, links)
     assert all(l.people >= K for l in links)
+
+
+def test_coarsening_survives_where_removal_empties():
+    # 6 stage-1 values x 3 people each: strict removal would empty everything,
+    # folding the small values into Other keeps a river
+    data = [(f"P{i % 6}", "S", "R") for i in range(18)]
+    nodes, links, hidden = build_river(data, K)
+    assert links and hidden == 0
+    assert by_id(nodes)["1:Other"] == 18
+    check_conservation(nodes, links)
+
+
+def test_large_value_survives_small_folded():
+    data = rows(6, "Big", "S", "R") + rows(3, "Tiny", "S", "R") + rows(3, "Tiny2", "S", "R")
+    nodes, links, hidden = build_river(data, K)
+    ids = by_id(nodes)
+    assert ids["1:Big"] == 6 and ids["1:Other"] == 6
+    assert "1:Tiny" not in ids and "1:Tiny2" not in ids
+    check_conservation(nodes, links)
 
 
 def test_role_key_only_on_roles():
@@ -127,11 +158,7 @@ def test_river_seed(session, client):
     seed_demo(session)
     session.commit()
     j = client.get("/api/branches/CSE/river").json()
-    # NOTE: with RC3 pruning the sparse demo seed currently yields an empty river
-    # (suppressed); invariants must hold either way, and nothing may leak.
-    if j["suppressed"]:
-        assert j["total_people"] is None and not j["nodes"] and not j["links"]
-        return
+    assert not j["suppressed"] and len(j["links"]) >= 1
     assert all(l["people"] >= K for l in j["links"])
     assert j["total_people"] == sum(n["people"] for n in j["nodes"] if n["stage"] == 1)
     for n in j["nodes"]:

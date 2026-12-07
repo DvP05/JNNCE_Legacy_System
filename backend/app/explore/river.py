@@ -2,14 +2,17 @@
 
 Population = counted graduates (>= 1 outcome event) of the branch. Per stage,
 values shared by fewer than K_MIN people fold into "Other"; an "Other" that is
-itself below K_MIN is dropped with its people. Then, to a fixpoint: every link
-(stage 1->2, 2->3) shared by fewer than K_MIN people is withheld and every
-person whose path uses a withheld link is removed; counts are recomputed until
-all remaining links are >= K_MIN. node.people is computed from the retained
-people only, so flows are conserved (in-links = out-links = node.people) and a
-withheld link cannot be recovered by subtraction. ``hidden_links`` is the number
-of distinct links withheld across all iterations; ``total_people`` is the
-number of retained people (the original population is never exposed).
+itself below K_MIN is dropped with its people. Then links (stage 1->2, 2->3)
+below K_MIN are first coarsened away: the smallest non-"Other" value touching a
+sub-K link is folded into "Other" (every person, that stage) and links are
+recounted, repeating. Folding is not withholding. Only sub-K links that remain
+between "Other" nodes (or with no foldable end) are withheld, and, to a
+fixpoint, every person on a withheld link is removed and counts recomputed.
+node.people is computed from the retained people only, so flows are conserved
+(in-links = out-links = node.people) and a withheld link cannot be recovered by
+subtraction. ``hidden_links`` counts distinct links withheld by removal;
+``total_people`` is the number of retained people (never the original
+population).
 """
 
 from collections import Counter, defaultdict
@@ -54,9 +57,29 @@ def build_river(
     def links_of(r):
         return ((1, r[0]), (2, r[1])), ((2, r[1]), (3, r[2]))
 
+    def link_counts():
+        return Counter(l for r in folded for l in links_of(r))
+
+    # coarsen: fold the smallest non-Other node touching a sub-K link into "Other"
+    while True:
+        lc = link_counts()
+        touched = Counter()
+        for r in folded:
+            for st in range(3):
+                touched[(st + 1, r[st])] += 1
+        cands = {
+            n for l, p in lc.items() if p < k_min for n in l if n[1] != OTHER
+        }
+        if not cands:
+            break
+        stage, label = min(cands, key=lambda n: (touched[n], n[0], n[1]))
+        for r in folded:
+            if r[stage - 1] == label:
+                r[stage - 1] = OTHER
+
     withheld: set = set()
     while True:
-        link_people: Counter = Counter(l for r in folded for l in links_of(r))
+        link_people = link_counts()
         small = {l for l, p in link_people.items() if p < k_min}
         if not small:
             break
