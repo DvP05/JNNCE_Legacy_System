@@ -24,7 +24,7 @@ def test_export_contains_everything(member_client, make_member_client, session):
     assert r.status_code == 200
     assert r.headers["content-disposition"] == 'attachment; filename="legacy-export.json"'
     body = r.json()
-    assert set(body) == {"account", "person", "events", "consents"}
+    assert set(body) == {"account", "person", "events", "consents", "explainers", "vouches_given", "vouches_received"}
     assert body["account"]["email"] == "member@example.com"
     assert set(body["account"]) == {"email", "role", "created_at", "last_login_at", "adult_attested_at"}
     assert body["account"]["adult_attested_at"] is not None
@@ -83,3 +83,32 @@ def test_delete_keeps_withdrawn_consents(member_client, session):
         assert c.withdrawn_at is not None
         assert c.person_id is None and c.account_id is None
         assert c.policy_version and c.granted_at
+
+
+def test_export_includes_explainers_and_vouches(member_client, make_member_client, session):
+    from app.models import Entity, EntityKind, RoleExplainer, Vouch
+
+    _profile(member_client, session)
+    me = session.query(Person).filter_by(display_name="Asha Rao").one()
+    other = make_member_client("voucher@example.com")
+    assert other.post("/api/me/profile", json={**BODY, "display_name": "Zed Voucher"}).status_code == 201
+    zed = session.query(Person).filter_by(display_name="Zed Voucher").one()
+    role = Entity(kind=EntityKind.role, key="data-analyst", name="Data Analyst")
+    session.add(role)
+    session.flush()
+    session.add_all([
+        RoleExplainer(author_person_id=me.id, role_entity_id=role.id, body="my day " * 20),
+        Vouch(voucher_person_id=zed.id, vouchee_person_id=me.id),
+        Vouch(voucher_person_id=me.id, vouchee_person_id=zed.id),
+    ])
+    session.commit()
+    body = member_client.get("/api/me/export").json()
+    [ex] = body["explainers"]
+    assert set(ex) == {"role_name", "body", "status", "created_at", "decided_at"}
+    assert ex["role_name"] == "Data Analyst" and ex["status"] == "pending"
+    [g] = body["vouches_given"]
+    assert set(g) == {"vouchee_display_name", "created_at", "withdrawn_at"}
+    assert g["vouchee_display_name"] == "Zed Voucher"
+    [rcv] = body["vouches_received"]
+    assert set(rcv) == {"created_at", "withdrawn_at"}
+    assert "voucher@example.com" not in str(body["vouches_received"])

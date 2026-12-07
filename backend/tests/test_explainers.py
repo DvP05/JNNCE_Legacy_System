@@ -64,7 +64,8 @@ def test_publish_shows_with_public_name(session, make_member_client, monkeypatch
     out = client.get(f"/api/branches/CSE/roles/{ROLE}/pathway").json()
     assert out["suppressed"] is True
     [e] = out["explainers"]
-    assert e["author_label"] == "Asha Rao" and e["author_batch_year"] == 2022
+    assert e["author_label"] == "Asha Rao"
+    assert "author_batch_year" not in e
     assert e["role_key"] == ROLE and e["body"] == BODY.strip() and e["published_at"]
 
 
@@ -214,3 +215,20 @@ def test_explainer_hidden_when_author_no_longer_holds_role(session, make_member_
     session.query(Event).filter_by(person_id=p.id).delete()
     session.commit()
     assert role_pathway(session, "CSE", ROLE).explainers == []
+
+
+def test_suppressed_role_shows_only_public_authors(session, make_member_client, monkeypatch):
+    b = _branch(session)
+    # three counted people hold the role: below K_MIN, so the pathway is suppressed
+    pub, a_pub = _author(session, "pub@example.com", Visibility.public_campus, "Pia Public")
+    anon, a_anon = _author(session, "anon@example.com", Visibility.aggregate_only, "Anil Anon")
+    add_job(session, make_person(session, b, "Third"), "Data Analyst", "Acme")
+    session.commit()
+    ids = [_write(c).json()["id"] for c in (a_pub, a_anon)]
+    staff = _staff(make_member_client, monkeypatch)
+    for eid in ids:
+        assert staff.post(f"/api/staff/explainers/{eid}/publish").status_code == 200
+    res = role_pathway(session, "CSE", ROLE)
+    assert res.suppressed is True
+    assert [e.author_label for e in res.explainers] == ["Pia Public"]
+    assert "Anil" not in res.model_dump_json() and "A 2022 graduate" not in res.model_dump_json()

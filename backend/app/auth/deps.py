@@ -2,6 +2,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.auth import session as auth_session
+from app.config import settings
 from app.db import get_session
 from app.models import Account, AccountRole
 
@@ -24,7 +25,16 @@ def current_account(account: Account | None = Depends(optional_account)) -> Acco
     return account
 
 
+def effective_role(account: Account) -> AccountRole:
+    """Staff only while the email is still listed in ADMIN_EMAILS (revocable)."""
+    if account.role == AccountRole.staff and account.email.lower() in {
+        e.strip().lower() for e in settings.admin_emails
+    }:
+        return AccountRole.staff
+    return AccountRole.member
+
+
 def current_staff(account: Account = Depends(current_account)) -> Account:
-    if account.role != AccountRole.staff:
+    if effective_role(account) != AccountRole.staff:
         raise HTTPException(status_code=403, detail="staff only")
     return account

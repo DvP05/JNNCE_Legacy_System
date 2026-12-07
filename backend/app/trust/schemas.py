@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class TrustOut(BaseModel):
@@ -18,7 +18,7 @@ class VouchLinkOut(BaseModel):
 
 
 class TokenIn(BaseModel):
-    token: str
+    token: str = Field(max_length=128)
 
 
 class PreviewOut(BaseModel):

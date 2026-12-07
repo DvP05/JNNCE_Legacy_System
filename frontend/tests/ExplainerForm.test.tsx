@@ -40,6 +40,18 @@ describe("ExplainerForm", () => {
     refresh.mockReset();
   });
 
+  it("explains how the author is shown and the small-role rule", () => {
+    const { unmount } = render(<ExplainerForm roles={roles} mine={[]} batchYear={2022} />);
+    expect(
+      screen.getByText(
+        'Shown with your name if your profile is public, otherwise as "A 2022 graduate". On roles with fewer than 5 seniors, only notes from public profiles are shown.',
+      ),
+    ).toBeInTheDocument();
+    unmount();
+    render(<ExplainerForm roles={roles} mine={[]} />);
+    expect(screen.getByText(/"A \{your batch year\} graduate"/)).toBeInTheDocument();
+  });
+
   it("live count disables submit outside 80-1500", () => {
     render(<ExplainerForm roles={roles} mine={[]} />);
     const area = screen.getByLabelText("Your day");

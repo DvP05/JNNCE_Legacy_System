@@ -75,7 +75,7 @@ Restart the API, sign in, and a "Staff" link appears in the header, leading to `
 * **Explainers awaiting review**: Publish or Reject role explainers.
 * **Claim links**: enter a pre-loaded person's ID (shown as `#id` in the list) to create a one-time link, valid for 14 days, that lets that person claim their profile after signing in.
 
-An account that already exists when its email is added to `ADMIN_EMAILS` is not promoted retroactively.
+An account that already exists when its email is added to `ADMIN_EMAILS` is not promoted retroactively. Removing an email from `ADMIN_EMAILS` revokes staff access immediately (after an API restart): staff endpoints answer 403 and `/api/me` reports the member role.
 
 #### Email delivery
 

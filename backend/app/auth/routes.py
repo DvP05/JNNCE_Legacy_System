@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import session as auth_session
 from app.auth import tokens
-from app.auth.deps import current_account
+from app.auth.deps import current_account, effective_role
 from app.auth.email import EmailSender, get_email_sender
 from app.config import settings
 from app.db import get_session
@@ -117,6 +117,6 @@ def me(
 ) -> MeOut:
     person = session.get(Person, account.person_id) if account.person_id else None
     return MeOut(
-        account=AccountOut(email=account.email, role=account.role),
+        account=AccountOut(email=account.email, role=effective_role(account)),
         person=person_out(session, person) if person else None,
     )

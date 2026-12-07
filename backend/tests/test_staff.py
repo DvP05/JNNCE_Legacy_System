@@ -115,3 +115,16 @@ def test_origin_guard(member_client, make_member_client, session, monkeypatch):
     pid = _pid(session)
     r = staff.post(f"/api/staff/people/{pid}/verify", headers={"Origin": "http://evil.example"})
     assert r.status_code == 403 and r.json()["detail"] == "bad origin"
+
+
+def test_staff_revoked_when_removed_from_admin_emails(make_member_client, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "admin_emails", ["boss@example.com"])
+    staff = make_member_client("boss@example.com")
+    assert staff.get("/api/staff/people").status_code == 200
+    assert staff.get("/api/me").json()["account"]["role"] == "staff"
+    monkeypatch.setattr(settings, "admin_emails", [])
+    r = staff.get("/api/staff/people")
+    assert r.status_code == 403 and r.json() == {"detail": "staff only"}
+    assert staff.get("/api/me").json()["account"]["role"] == "member"

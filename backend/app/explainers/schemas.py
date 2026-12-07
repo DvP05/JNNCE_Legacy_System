@@ -11,7 +11,6 @@ class ExplainerOut(BaseModel):
     id: int
     role_key: str
     author_label: str
-    author_batch_year: int
     body: str
     published_at: datetime
 

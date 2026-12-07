@@ -155,3 +155,20 @@ def test_member_cannot_issue_claim_link(session, member_client):
 def test_claim_requires_sign_in(client):
     assert client.post("/api/claim/preview", json={"token": "x"}).status_code == 401
     assert client.post("/api/claim/confirm", json={"token": "x"}).status_code in (401, 403)
+
+
+def test_second_link_for_same_person_is_400(session, make_member_client, monkeypatch):
+    pid = _seed(session).id
+    staff = _staff(make_member_client, monkeypatch)
+    t1, t2 = _link(staff, pid), _link(staff, pid)
+    x, y = make_member_client("x@example.com"), make_member_client("y@example.com")
+    assert _confirm(x, t1).status_code == 201
+    r = _confirm(y, t2)
+    assert r.status_code == 400 and r.json() == {"detail": "link invalid or expired"}
+
+
+def test_token_max_length(make_member_client):
+    c = make_member_client("t@example.com")
+    assert c.post("/api/claim/preview", json={"token": "a" * 129}).status_code == 422
+    assert _confirm(c, "a" * 129).status_code == 422
+    assert c.post("/api/vouch/preview", json={"token": "a" * 129}).status_code == 422

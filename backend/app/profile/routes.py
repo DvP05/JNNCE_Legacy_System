@@ -2,12 +2,13 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import session as auth_session
 from app.auth.deps import current_account
 from app.db import get_session
-from app.models import Account, Person
+from app.models import Account, Entity, Person, RoleExplainer, Vouch
 from app.profile import service
 from app.profile.schemas import (
     ConsentOut,
@@ -130,11 +131,33 @@ class AccountExport(BaseModel):
     adult_attested_at: datetime | None = None
 
 
+class ExplainerExport(BaseModel):
+    role_name: str
+    body: str
+    status: str
+    created_at: datetime
+    decided_at: datetime | None
+
+
+class VouchGivenExport(BaseModel):
+    vouchee_display_name: str
+    created_at: datetime
+    withdrawn_at: datetime | None
+
+
+class VouchReceivedExport(BaseModel):
+    created_at: datetime
+    withdrawn_at: datetime | None
+
+
 class ExportOut(BaseModel):
     account: AccountExport
     person: PersonOut | None
     events: list[EventOut]
     consents: list[ConsentOut]
+    explainers: list[ExplainerExport]
+    vouches_given: list[VouchGivenExport]
+    vouches_received: list[VouchReceivedExport]
 
 
 @router.get("/export", response_model=ExportOut)
@@ -149,6 +172,41 @@ def export(
         if person
         else []
     )
+    explainers: list[ExplainerExport] = []
+    given: list[VouchGivenExport] = []
+    received: list[VouchReceivedExport] = []
+    if person:
+        explainers = [
+            ExplainerExport(
+                role_name=role.name, body=ex.body, status=ex.status.value,
+                created_at=ex.created_at, decided_at=ex.decided_at,
+            )
+            for ex, role in session.execute(
+                select(RoleExplainer, Entity)
+                .join(Entity, Entity.id == RoleExplainer.role_entity_id)
+                .where(RoleExplainer.author_person_id == person.id)
+                .order_by(RoleExplainer.created_at, RoleExplainer.id)
+            ).all()
+        ]
+        given = [
+            VouchGivenExport(
+                vouchee_display_name=name, created_at=v.created_at, withdrawn_at=v.withdrawn_at
+            )
+            for v, name in session.execute(
+                select(Vouch, Person.display_name)
+                .join(Person, Person.id == Vouch.vouchee_person_id)
+                .where(Vouch.voucher_person_id == person.id)
+                .order_by(Vouch.created_at, Vouch.id)
+            ).all()
+        ]
+        received = [
+            VouchReceivedExport(created_at=v.created_at, withdrawn_at=v.withdrawn_at)
+            for v in session.scalars(
+                select(Vouch)
+                .where(Vouch.vouchee_person_id == person.id)
+                .order_by(Vouch.created_at, Vouch.id)
+            ).all()
+        ]
     response.headers["Content-Disposition"] = 'attachment; filename="legacy-export.json"'
     return ExportOut(
         account=AccountExport(
@@ -163,6 +221,9 @@ def export(
             ConsentOut.model_validate(c, from_attributes=True)
             for c in service.list_consents(session, account)
         ],
+        explainers=explainers,
+        vouches_given=given,
+        vouches_received=received,
     )
 
 

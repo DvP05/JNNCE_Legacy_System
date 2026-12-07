@@ -165,8 +165,17 @@ def decide(
     return row
 
 
-def published_for_role(session: Session, role_id: int, branch_id: int) -> list[ExplainerOut]:
-    """Newest published explainers (max 3) whose author still counts."""
+def published_for_role(
+    session: Session, role_id: int, branch_id: int, suppressed: bool = False
+) -> list[ExplainerOut]:
+    """Newest published explainers (max 3) whose author still counts.
+
+    When the pathway is suppressed (fewer than K_MIN counted people) a "A {year}
+    graduate" label could single someone out, so only public authors are shown.
+    """
+    public_only = (
+        (Person.visibility == Visibility.public_campus,) if suppressed else ()
+    )
     rows = session.execute(
         select(RoleExplainer, Person, Entity.key)
         .join(Person, Person.id == RoleExplainer.author_person_id)
@@ -176,6 +185,7 @@ def published_for_role(session: Session, role_id: int, branch_id: int) -> list[E
             RoleExplainer.status == ExplainerStatus.published,
             Person.branch_id == branch_id,
             counted_person(),
+            *public_only,
             exists().where(
                 Event.person_id == Person.id,
                 Event.kind == EventKind.job,
@@ -194,7 +204,6 @@ def published_for_role(session: Session, role_id: int, branch_id: int) -> list[E
                 if p.visibility == Visibility.public_campus
                 else f"A {p.batch_year} graduate"
             ),
-            author_batch_year=p.batch_year,
             body=ex.body,
             published_at=ex.decided_at,
         )

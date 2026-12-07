@@ -59,7 +59,11 @@ export default async function MePage() {
               <h2 id="explainer-h" className="text-lg font-semibold">
                 Describe a day in your role
               </h2>
-              <ExplainerForm roles={roles} mine={mine} />
+              <ExplainerForm
+                roles={roles}
+                mine={mine}
+                batchYear={person.batch_year}
+              />
             </section>
           )}
           <section aria-labelledby="data-h" className="space-y-3">

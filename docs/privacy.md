@@ -45,11 +45,11 @@ Pre-loaded (seed/import) profiles exist before their owner signs up. Staff (and 
 
 ## What staff can see
 
-Staff accounts (`AccountRole.staff`, granted at first sign-in to emails listed in `ADMIN_EMAILS`) can list profiles and see, for self-service profiles, the email and display name. This is needed to review pending profiles and judge whether someone is real (for example, matching an email to a known batchmate) before verifying them. Pre-loaded people have no email shown. Staff can also verify or unverify a profile, issue claim links, and moderate explainers (below). Staff endpoints answer 403 to everyone else.
+Staff accounts (`AccountRole.staff`, granted at first sign-in to emails listed in `ADMIN_EMAILS`) can list profiles and see, for self-service profiles, the email and display name. This is needed to review pending profiles and judge whether someone is real (for example, matching an email to a known batchmate) before verifying them. Pre-loaded people who have not claimed their record have no email shown; once a pre-loaded person claims it, their account email is shown to staff like any other member's. Staff can also verify or unverify a profile, issue claim links, and moderate explainers (below). Staff endpoints answer 403 to everyone else.
 
 ## Role explainers
 
-Counted members can write a short "A day as a ..." note (80 to 1500 characters) about a role in which they hold a job event. Notes start as `pending`; only staff can publish or reject them, and only published notes are visible on the role page. A member can have one non-rejected note per role and can delete their own at any time. The author is shown as their display name only if they are `public_campus` with the listing consent; otherwise as "A {batch_year} graduate", so an anonymous member is not identifiable from a note. Staff see the author's name, batch and email while reviewing. Erasing your account deletes your explainers, vouches given and received, and any unused links for your profile.
+Counted members can write a short "A day as a ..." note (80 to 1500 characters) about a role in which they hold a job event. Notes start as `pending`; only staff can publish or reject them, and only published notes are visible on the role page. A member can have one non-rejected note per role and can delete their own at any time. The author is shown as their display name only if they are `public_campus` with the listing consent; otherwise as "A {batch_year} graduate". That label narrows the author to the people of that batch who hold the role, so anyone who already knows who held a role in a given year could work out who wrote it. Because of this, when a role has fewer than 5 counted people (the pathway is suppressed), only notes from public profiles are shown; notes from anonymous members appear only once the role has at least 5. Staff see the author's name, batch and email while reviewing. Erasing your account deletes your explainers, vouches given and received, and any unused links for your profile.
 
 ## Email (SMTP)
 
@@ -86,6 +86,9 @@ Both are on the "My profile" page (`/me`) under "Your data".
 - Set `COOKIE_SECURE=true` (HTTPS only cookies).
 - Set `ALLOWED_ORIGINS` to the real site origin. State-changing requests that carry a session cookie, and all requests to /api/me…, must come from an allowed origin; others are rejected.
 - Add rate limiting. Only one sign-in link per email per 60 seconds is enforced today.
+- Add a staff audit log recording who verified or unverified a profile, issued a claim link, or published or rejected an explainer, and when.
+- Define an identity-check procedure that staff follow before issuing a claim link (a claim link hands a pre-loaded record to whoever holds it).
+- Add staff search and pagination to `/staff` before any bulk import; the lists are unpaginated today.
 - Staff must review pending profiles. Until staff verify them or a batchmate vouches, self-service profiles are not counted, so someone has to watch `/staff` (Pending) and set `ADMIN_EMAILS`.
 - Decide an age verification policy beyond self-attestation.
 - Purge expired login tokens and used or expired vouch and claim links on a schedule.
@@ -94,4 +97,6 @@ Both are on the "My profile" page (`/me`) under "Your data".
 
 ## Known limitations
 
+- Migration 0004 marks every row that exists at upgrade time as `seed`. That is fine for the demo, but a database that already holds real self-service profiles would need a different backfill.
+- Names are matched exactly after normalisation. Names that use look-alike characters from other scripts (for example a Cyrillic letter in place of a Latin one) create separate, duplicate entities; keep this in mind for imports.
 - Repeated or varied queries can in principle be intersected to learn about small groups. K = 5 is applied per answer, not across a user's whole query history.

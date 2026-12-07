@@ -22,9 +22,11 @@ const BADGE: Record<ExplainerStatus, string> = {
 export function ExplainerForm({
   roles,
   mine,
+  batchYear,
 }: {
   roles: RoleOption[];
   mine: MyExplainer[];
+  batchYear?: number;
 }) {
   const router = useRouter();
   const [role, setRole] = useState(roles[0]?.role_key ?? "");
@@ -105,6 +107,9 @@ export function ExplainerForm({
           </p>
           <p className="text-sm text-muted-foreground">
             {`Write ${MIN}–${MAX} characters about what a typical day looks like. Staff review it before it appears.`}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {`Shown with your name if your profile is public, otherwise as "A ${batchYear ?? "{your batch year}"} graduate". On roles with fewer than 5 seniors, only notes from public profiles are shown.`}
           </p>
         </div>
         {error && (

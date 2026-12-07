@@ -17,7 +17,6 @@ export type ExplainerOut = {
   id: number;
   role_key: string;
   author_label: string;
-  author_batch_year: number;
   body: string;
   published_at: string;
 };

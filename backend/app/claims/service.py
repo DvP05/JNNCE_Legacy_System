@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import links
@@ -64,6 +65,11 @@ def confirm(
 ) -> Person:
     locked = session.scalar(select(Account).where(Account.id == account.id).with_for_update())
     session.refresh(locked)
+    link = links.peek(session, LinkPurpose.claim, raw)
+    if link is None:
+        raise ClaimError(400, BAD_LINK)
+    # serialise concurrent claims of one person (two links, two accounts)
+    session.scalar(select(Person).where(Person.id == link.person_id).with_for_update())
     person = _live_person(session, raw)
     if locked.person_id is not None:
         raise ClaimError(409, "your account already has a profile")
@@ -73,9 +79,15 @@ def confirm(
         raise ClaimError(e.status, e.detail)
     if links.consume(session, LinkPurpose.claim, raw, account.id) is None:
         raise ClaimError(400, BAD_LINK)
-    account.person_id = person.id
-    person.claimed = True
-    person.visibility = visibility
+    try:
+        with session.begin_nested():
+            account.person_id = person.id
+            person.claimed = True
+            person.visibility = visibility
+            session.flush()
+    except IntegrityError:  # another account got there first
+        session.expire_all()
+        raise ClaimError(400, BAD_LINK)
     profile_service.record_profile_consents(
         session, account, person, visibility, consent_public_listing
     )

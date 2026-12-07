@@ -7,7 +7,6 @@ const mk = (id: number, label: string, body: string): ExplainerOut => ({
   id,
   role_key: "backend-engineer",
   author_label: label,
-  author_batch_year: 2022,
   body,
   published_at: "2026-11-02T10:00:00Z",
 });
