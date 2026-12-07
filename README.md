@@ -61,6 +61,10 @@ npm run e2e
 
 Sign-in is passwordless. Open `/login`, enter any email, and the API sends the link. With the default `console` email backend the link is printed in the API log. With `EMAIL_BACKEND=file` it is written as JSON to `backend/.outbox` (override with `EMAIL_OUTBOX_DIR`). The link opens a "Continue as ..." page; click the button to finish signing in. See `docs/privacy.md` for what is stored and what is needed before deployment.
 
+#### Email delivery
+
+The default `console` backend only prints links, so real sign-in emails need an SMTP provider. Set `EMAIL_BACKEND=smtp` plus `SMTP_HOST`, `SMTP_FROM`, and (as the provider requires) `SMTP_PORT` (default 587), `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_STARTTLS` (default true) in `backend/.env`. The API refuses to start if `SMTP_HOST` or `SMTP_FROM` is missing. A failed send is logged (error type and recipient domain only) and the request-link endpoint still returns 202. This stays off until a provider is chosen.
+
 `npm install` works because `.npmrc` sets `legacy-peer-deps`. `npm run dev` serves on port 3000 and needs the API on port 8000. `npm run e2e` starts the API and web servers itself, but needs the dev database running, migrated and seeded (the `legacy` database, seed 42).
 
 ---

@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, EmailStr
@@ -41,11 +43,17 @@ def request_link(
     raw = tokens.issue_token(session, email)
     if raw is not None:
         link = f"{settings.public_base_url}/auth/verify#token={raw}"
-        sender.send(
-            email,
-            "Your JNNCE Legacy sign-in link",
-            f"Sign in to JNNCE Legacy: {link}\n\nThis link expires in 15 minutes.\n",
-        )
+        try:
+            sender.send(
+                email,
+                "Your JNNCE Legacy sign-in link",
+                f"Sign in to JNNCE Legacy: {link}\n\nThis link expires in 15 minutes.\n",
+            )
+        except Exception as exc:
+            # Keep the response constant so delivery failures reveal nothing.
+            logging.getLogger("app.email").error(
+                "sign-in email delivery failed: %s", type(exc).__name__
+            )
     return {"status": "sent"}
 
 

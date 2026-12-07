@@ -18,6 +18,10 @@ from app.twins.routes import router as twins_router
 
 
 def create_app() -> FastAPI:
+    if settings.email_backend == "smtp" and not (
+        settings.smtp_host and settings.smtp_from
+    ):
+        raise RuntimeError("SMTP email backend needs SMTP_HOST and SMTP_FROM")
     app = FastAPI(title="JNNCE Legacy System")
     if settings.secret_key == "dev-insecure-change-me":
         logging.getLogger("app").warning(
