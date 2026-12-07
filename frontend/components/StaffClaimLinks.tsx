@@ -53,7 +53,12 @@ export function StaffClaimLinks() {
             id="claim-person-id"
             inputMode="numeric"
             value={id}
-            onChange={(e) => setId(e.target.value)}
+            onChange={(e) => {
+              setId(e.target.value);
+              setUrl(null);
+              setCopied(false);
+              setError(null);
+            }}
             className="mt-1 min-h-11 w-full rounded-md border px-3 py-2 sm:w-48"
           />
         </div>

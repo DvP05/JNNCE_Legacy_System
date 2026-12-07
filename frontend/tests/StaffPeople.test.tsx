@@ -72,9 +72,16 @@ describe("StaffPeople", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
+  it("shows Verify only when not verified and Unverify only when verified", () => {
+    const verified: StaffPerson = { ...asha, person_id: 11, counted: true, via: "staff" };
+    render(<StaffPeople initial={[asha, verified]} />);
+    expect(screen.getAllByRole("button", { name: "Verify" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Unverify" })).toHaveLength(1);
+  });
+
   it("Unverify calls the API", async () => {
     vi.mocked(unverifyPerson).mockResolvedValue(asha);
-    render(<StaffPeople initial={[asha]} />);
+    render(<StaffPeople initial={[{ ...asha, counted: true, via: "staff" }]} />);
     fireEvent.click(screen.getAllByRole("button", { name: "Unverify" })[0]);
     await waitFor(() => expect(unverifyPerson).toHaveBeenCalledWith(7));
   });
@@ -129,6 +136,20 @@ describe("StaffClaimLinks", () => {
     fireEvent.change(screen.getByLabelText("Person ID"), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "Create claim link" }));
     expect(await screen.findByText("profile already claimed")).toBeInTheDocument();
+  });
+
+  it("clears the shown link when the person id changes", async () => {
+    vi.mocked(createClaimLink).mockResolvedValue({
+      url: "http://x/claim#token=abc",
+      expires_at: "2026-12-20T00:00:00Z",
+    });
+    render(<StaffClaimLinks />);
+    const id = screen.getByLabelText("Person ID");
+    fireEvent.change(id, { target: { value: "9" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create claim link" }));
+    await screen.findByLabelText("Claim link");
+    fireEvent.change(id, { target: { value: "10" } });
+    expect(screen.queryByLabelText("Claim link")).not.toBeInTheDocument();
   });
 
   it("button is disabled until an id is entered", () => {

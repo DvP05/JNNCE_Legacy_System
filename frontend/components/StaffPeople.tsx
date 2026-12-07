@@ -100,22 +100,25 @@ export function StaffPeople({ initial }: { initial: StaffPerson[] }) {
                 <dd>{fmt(p.created_at)}</dd>
               </dl>
               <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={`${BTN} w-full sm:w-auto`}
-                  disabled={busyId === p.person_id}
-                  onClick={() => act(p.person_id, verifyPerson)}
-                >
-                  Verify
-                </button>
-                <button
-                  type="button"
-                  className={`${BTN} w-full sm:w-auto`}
-                  disabled={busyId === p.person_id}
-                  onClick={() => act(p.person_id, unverifyPerson)}
-                >
-                  Unverify
-                </button>
+                {p.via === "staff" ? (
+                  <button
+                    type="button"
+                    className={`${BTN} w-full sm:w-auto`}
+                    disabled={busyId === p.person_id}
+                    onClick={() => act(p.person_id, unverifyPerson)}
+                  >
+                    Unverify
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={`${BTN} w-full sm:w-auto`}
+                    disabled={busyId === p.person_id}
+                    onClick={() => act(p.person_id, verifyPerson)}
+                  >
+                    Verify
+                  </button>
+                )}
               </div>
             </li>
           ))}
