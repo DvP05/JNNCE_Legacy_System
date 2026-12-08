@@ -7,6 +7,7 @@ import {
   type Me,
   type PathwayResult,
   type EntityKind,
+  type ConstellationResult,
   type RiverResult,
   type RoleSummary,
   type SearchHit,
@@ -61,6 +62,11 @@ export function getPathway(
 export function getRiver(branch: string, roleKey?: string): Promise<RiverResult> {
   const qs = roleKey ? `?${new URLSearchParams({ role_key: roleKey })}` : "";
   return serverFetch(`/api/branches/${encodeURIComponent(branch)}/river${qs}`);
+}
+
+/** The branch Legacy Constellation (404 on an unknown branch). */
+export function getConstellation(branch: string): Promise<ConstellationResult> {
+  return serverFetch(`/api/branches/${encodeURIComponent(branch)}/constellation`);
 }
 
 /** The signed-in user, or null when signed out (401). Other errors propagate. */

@@ -41,6 +41,40 @@ test("River of Paths on the roles list and a role page", async ({ page }, info) 
   if (mobile) expect(await scrollWidth(page)).toBeLessThanOrEqual(375);
 });
 
+test("Legacy Constellation: graph, search-to-focus, list", async ({ page }, info) => {
+  const mobile = info.project.name === "mobile";
+  await page.goto("/explore");
+  await expect(page.getByRole("heading", { name: "Legacy Constellation" })).toBeVisible();
+  await expect(page.locator("[data-testid=constellation-graph] canvas").first()).toBeAttached({ timeout: 20_000 });
+  await expect(page.getByText(/smaller connections? hidden to protect privacy/)).toBeVisible();
+
+  const search = page.getByRole("searchbox", { name: "Find in the constellation" });
+  await search.fill("software eng");
+  await page.getByRole("list", { name: "Matches" }).getByRole("button", { name: /^Software Engineer\s*Role/ }).click();
+  const panel = page.getByTestId("constellation-panel");
+  await expect(panel.getByRole("heading", { name: "Software Engineer" })).toBeVisible();
+  await expect(panel.getByText("Seniors here also had:")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Open role" })).toHaveAttribute("href", "/roles/software-engineer");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  if (mobile) expect(await scrollWidth(page)).toBeLessThanOrEqual(375);
+
+  await page.getByRole("button", { name: "View as list" }).click();
+  await expect(page.getByRole("region", { name: "Roles" })).toBeVisible();
+  await expect(page.locator("[data-testid=constellation-graph]")).toHaveCount(0);
+  if (mobile) expect(await scrollWidth(page)).toBeLessThanOrEqual(375);
+});
+
+test("Legacy Constellation falls back to the list under reduced motion", async ({ browser }) => {
+  const ctx = await browser.newContext({ reducedMotion: "reduce" });
+  const page = await ctx.newPage();
+  await page.goto("http://localhost:3000/explore");
+  await expect(page.getByRole("region", { name: "Roles" })).toBeVisible();
+  await expect(page.getByText(/reduced motion/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "View as graph" })).toBeVisible();
+  await ctx.close();
+});
+
 test("twins search returns 5 twin cards", async ({ page }) => {
   await searchTwins(page);
 });

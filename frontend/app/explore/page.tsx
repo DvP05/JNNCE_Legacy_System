@@ -1,0 +1,30 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { ConstellationLoader } from "@/components/ConstellationLoader";
+import { Page } from "@/components/ui/Page";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { ApiError, type ConstellationResult } from "@/lib/api";
+import { getConstellation } from "@/lib/session";
+
+export const metadata: Metadata = { title: "Legacy Constellation · JNNCE Legacy" };
+
+export default async function ExplorePage() {
+  let data: ConstellationResult;
+  try {
+    data = await getConstellation("CSE");
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) notFound();
+    throw e;
+  }
+
+  return (
+    <Page className="space-y-10">
+      <PageHeader
+        eyebrow="Explore · CSE"
+        title="Legacy Constellation"
+        description="Every role, course, skill, company and project area that at least 5 seniors share, and how they connect: a line joins two when at least 5 seniors had both. Pick one to see what its seniors also had."
+      />
+      <ConstellationLoader data={data} />
+    </Page>
+  );
+}

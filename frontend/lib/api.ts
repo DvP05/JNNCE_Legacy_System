@@ -69,6 +69,31 @@ export type RiverResult = {
   highlight_role_key: string | null;
 };
 
+/** Legacy Constellation (/explore). Every count is a number of seniors, each >= K. */
+export type ConstellationKind = "role" | "course" | "skill" | "company" | "project_domain";
+
+export type ConstellationNode = {
+  /** "<kind>:<key>" */
+  id: string;
+  kind: ConstellationKind;
+  key: string;
+  name: string;
+  people: number;
+  /** "/roles/<key>" for roles only. */
+  href: string | null;
+};
+
+/** Two nodes shared by `people` seniors. */
+export type ConstellationEdge = { source: string; target: string; people: number };
+
+export type ConstellationResult = {
+  branch_code: string;
+  nodes: ConstellationNode[];
+  edges: ConstellationEdge[];
+  hidden_edges: number;
+  suppressed: boolean;
+};
+
 export type EntityKind =
   | "course"
   | "skill"
