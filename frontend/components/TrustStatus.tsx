@@ -1,7 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { Badge } from "@/components/ui/Badge";
+import { Button, buttonClasses } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Field";
+import { FormError } from "@/components/ui/FormError";
 import {
   createVouchLink,
   errorMessage,
@@ -19,15 +23,11 @@ const VIA_TEXT: Record<TrustVia, string> = {
   vouch: "a batchmate's vouch",
 };
 
-const BTN =
-  "inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2 disabled:opacity-60";
-
 function VouchLink() {
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
 
   async function onCreate() {
     setBusy(true);
@@ -52,74 +52,54 @@ function VouchLink() {
       await navigator.clipboard.writeText(url);
       setCopied(true);
     } catch {
-      input.current?.select();
+      (document.getElementById("vouch-url") as HTMLInputElement | null)?.select();
     }
   }
 
   return (
-    <div className="space-y-3">
-      <button
-        type="button"
-        onClick={onCreate}
-        disabled={busy}
-        className={`${BTN} w-full bg-primary text-primary-foreground sm:w-auto`}
-      >
+    <div className="space-y-4">
+      <Button onClick={onCreate} disabled={busy} className="w-full sm:w-auto">
         Create a vouch link
-      </button>
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      )}
+      </Button>
+      <FormError>{error}</FormError>
       {url && (
-        <div className="space-y-2">
-          <label htmlFor="vouch-url" className="block text-sm font-medium">
-            Vouch link
-          </label>
-          <input
+        <div className="space-y-3">
+          <Field
             id="vouch-url"
-            ref={input}
+            label="Vouch link"
             readOnly
             value={url}
             onFocus={(e) => e.currentTarget.select()}
-            className="min-h-11 w-full rounded-md border px-3 py-2 text-sm"
+            hint="The link works once and expires in 7 days."
           />
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={onCopy} className={`${BTN} border`}>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="secondary" onClick={onCopy}>
               Copy link
-            </button>
+            </Button>
             <a
               href={`https://wa.me/?text=${encodeURIComponent(
                 "Please vouch for my JNNCE Legacy profile: " + url,
               )}`}
               target="_blank"
               rel="noopener noreferrer"
-              className={`${BTN} border`}
+              className={buttonClasses({ variant: "secondary" })}
             >
               Share on WhatsApp
             </a>
             {copied && (
-              <span role="status" className="self-center text-sm">
+              <span role="status" className="text-sm font-medium text-ink">
                 Copied
               </span>
             )}
           </div>
-          <p className="text-sm text-muted-foreground">
-            The link works once and expires in 7 days.
-          </p>
         </div>
       )}
     </div>
   );
 }
 
-export function TrustStatus({
-  trust,
-  given,
-}: {
-  trust: TrustOut;
-  given: VouchGiven[];
-}) {
+/** Verification state, the vouch-link ask, and vouches this person has given. */
+export function TrustStatus({ trust, given }: { trust: TrustOut; given: VouchGiven[] }) {
   const router = useRouter();
   const [list, setList] = useState(given);
   const [error, setError] = useState<string | null>(null);
@@ -136,55 +116,51 @@ export function TrustStatus({
   }
 
   return (
-    <section aria-labelledby="trust-h" className="space-y-3">
-      <h2 id="trust-h" className="text-lg font-semibold">
-        Verification
-      </h2>
+    <div className="space-y-6">
       {trust.counted ? (
-        <p>
-          {`Your profile counts toward branch statistics (verified by ${
-            trust.via ? VIA_TEXT[trust.via] : "the department"
-          })`}
-        </p>
+        <div className="space-y-3">
+          <Badge tone="success">Counted</Badge>
+          <p className="max-w-[60ch] text-ink">
+            {`Your profile counts toward branch statistics (verified by ${
+              trust.via ? VIA_TEXT[trust.via] : "the department"
+            })`}
+          </p>
+        </div>
       ) : (
-        <>
-          <p>
-            Your profile doesn&apos;t count toward statistics yet. Ask a batchmate from
-            your branch (±1 year) to vouch for you.
+        <div className="space-y-4">
+          <Badge tone="warning">Not counted yet</Badge>
+          <p className="max-w-[60ch] text-ink">
+            Your profile doesn&apos;t count toward statistics yet. Ask a batchmate from your branch
+            (±1 year) to vouch for you.
           </p>
           <VouchLink />
-        </>
+        </div>
       )}
       {list.length > 0 && (
         <div className="space-y-2">
-          <h3 className="font-medium">Vouches you&apos;ve given</h3>
-          <ul className="space-y-2">
+          <h3 className="font-mono text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+            Vouches you&apos;ve given
+          </h3>
+          <ul className="divide-y divide-rule border-y border-rule">
             {list.map((v) => (
-              <li
-                key={v.vouch_id}
-                className="flex items-center justify-between gap-3"
-              >
-                <span className="min-w-0 break-words">
+              <li key={v.vouch_id} className="flex items-center justify-between gap-3 py-2">
+                <span className="min-w-0 break-words text-ink">
                   {`${v.display_name}, batch of ${v.batch_year}`}
                 </span>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
                   onClick={() => onWithdraw(v.vouch_id)}
                   aria-label={`Withdraw vouch for ${v.display_name}`}
-                  className={`${BTN} shrink-0 border`}
+                  className="shrink-0"
                 >
                   Withdraw
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
         </div>
       )}
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      )}
-    </section>
+      <FormError>{error}</FormError>
+    </div>
   );
 }

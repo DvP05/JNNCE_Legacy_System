@@ -70,6 +70,14 @@ test("vouch, claim and explainer flows", async ({ browser }, testInfo) => {
       staff.page.getByRole("heading", { name: "Staff console" }),
     ).toBeVisible();
     if (mobile) expect(await scrollWidth(staff.page)).toBeLessThanOrEqual(375);
+    if (!mobile) {
+      // The staff header (five links + search + theme + sign out) is the widest: it must fit wherever the desktop nav shows.
+      for (const width of [768, 1024, 1280]) {
+        await staff.page.setViewportSize({ width, height: 800 });
+        const [inner, outer] = await staff.page.locator("header > div").evaluate((el) => [el.scrollWidth, el.clientWidth]);
+        expect(inner, `staff header at ${width}px`).toBeLessThanOrEqual(outer);
+      }
+    }
 
     await staff.page.getByLabel("Show").selectOption("all");
     const everyone = await staffPeople(staff.page.request);

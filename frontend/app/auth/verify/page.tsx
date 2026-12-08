@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { VerifyLink } from "@/components/VerifyLink";
+import { Page } from "@/components/ui/Page";
 
 // The token travels in the URL fragment so it never reaches server logs or Referer headers.
 function VerifyInner() {
@@ -17,8 +18,10 @@ function VerifyInner() {
 
 export default function VerifyPage() {
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-10">
-      <VerifyInner />
-    </main>
+    <Page>
+      <div className="max-w-xl">
+        <VerifyInner />
+      </div>
+    </Page>
   );
 }

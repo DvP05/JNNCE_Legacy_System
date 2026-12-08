@@ -1,29 +1,45 @@
-import Link from "next/link";
-import { getRoles } from "@/lib/session";
+import { River } from "@/components/River";
+import { RoleLedger } from "@/components/RoleLedger";
+import { Eyebrow } from "@/components/ui/Eyebrow";
+import { Page } from "@/components/ui/Page";
+import { PageHeader } from "@/components/ui/PageHeader";
+import type { RiverResult } from "@/lib/api";
+import { getRiver, getRoles } from "@/lib/session";
 
 export default async function RolesPage() {
+  // The River is supplementary: if it fails, the roles list still renders.
+  const riverPromise = getRiver("CSE").catch((): RiverResult | null => null);
   const roles = await getRoles("CSE");
+  const river = await riverPromise;
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8">
-      <h1 className="text-2xl font-bold">Where did seniors end up?</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Pick a role to see how seniors got there (CSE).
-      </p>
-      <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {roles.map((r) => (
-          <li key={r.key} className="min-w-0">
-            <Link
-              href={`/roles/${r.key}`}
-              className="block rounded-lg border p-4 hover:bg-muted/50"
+    <Page>
+      <PageHeader
+        eyebrow="The roles · CSE"
+        title="Where did seniors end up?"
+        description="Pick a role to see how seniors got there (CSE)."
+      />
+
+      <div className="mt-12">
+        <RoleLedger roles={roles} />
+      </div>
+
+      {river && (
+        <section aria-labelledby="river-title" className="mt-20 min-w-0 space-y-6">
+          <div className="min-w-0 space-y-4">
+            <Eyebrow>The river · first project → first internship → first outcome</Eyebrow>
+            <h2
+              id="river-title"
+              className="break-words font-display text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-ink sm:text-5xl"
             >
-              <div className="break-words font-medium">{r.name}</div>
-              <div className="text-sm text-muted-foreground">
-                {r.people === null ? "fewer than 5" : `${r.people} seniors`}
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </main>
+              How seniors&apos; paths flowed
+            </h2>
+            <p className="max-w-[60ch] text-ink-muted">
+              Each band is a group of at least 5 seniors. Smaller choices are grouped as “Other”.
+            </p>
+          </div>
+          <River data={river} />
+        </section>
+      )}
+    </Page>
   );
 }

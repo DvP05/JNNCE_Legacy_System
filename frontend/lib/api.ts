@@ -46,6 +46,73 @@ export type RoleSummary = {
   people: number | null;
 };
 
+/** River of Paths. Stage 1 = first project area, 2 = first internship segment, 3 = first outcome. */
+export type RiverNode = {
+  id: string;
+  stage: 1 | 2 | 3;
+  label: string;
+  people: number;
+  /** Only on stage-3 role nodes. */
+  role_key: string | null;
+};
+
+export type RiverLink = { source: string; target: string; people: number };
+
+export type RiverResult = {
+  branch_code: string;
+  /** Retained people only (never the branch population). null when suppressed. */
+  total_people: number | null;
+  nodes: RiverNode[];
+  links: RiverLink[];
+  hidden_links: number;
+  suppressed: boolean;
+  highlight_role_key: string | null;
+};
+
+/** Legacy Constellation (/explore). Every count is a number of seniors, each >= K. */
+export type ConstellationKind = "role" | "course" | "skill" | "company" | "project_domain";
+
+export type ConstellationNode = {
+  /** "<kind>:<key>" */
+  id: string;
+  kind: ConstellationKind;
+  key: string;
+  name: string;
+  people: number;
+  /** "/roles/<key>" for roles only. */
+  href: string | null;
+};
+
+/** Two nodes shared by `people` seniors. */
+export type ConstellationEdge = { source: string; target: string; people: number };
+
+export type ConstellationResult = {
+  branch_code: string;
+  nodes: ConstellationNode[];
+  edges: ConstellationEdge[];
+  hidden_edges: number;
+  suppressed: boolean;
+};
+
+export type EntityKind =
+  | "course"
+  | "skill"
+  | "company"
+  | "role"
+  | "project_domain"
+  | "honor_type"
+  | "certification"
+  | "program";
+
+/** A safe-vocabulary entity (search / top-entities). people is null below K_MIN. */
+export type SearchHit = {
+  kind: EntityKind;
+  key: string;
+  name: string;
+  people: number | null;
+  href: string | null;
+};
+
 export type TwinQuery = {
   branch_code: string;
   semester: number;
@@ -200,6 +267,19 @@ function postJson<T>(path: string, body: unknown): Promise<T> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+
+/** Kinds /api/search can return: the Constellation's five. */
+export type SearchKind = ConstellationKind;
+
+/** Safe-vocabulary search (q must be 1-60 chars after trimming; callers send >= 2). */
+export function search(
+  q: string,
+  { kinds, limit = 10, signal }: { kinds?: readonly SearchKind[]; limit?: number; signal?: AbortSignal } = {},
+): Promise<SearchHit[]> {
+  const qs = new URLSearchParams({ q, branch_code: "CSE", limit: String(limit) });
+  if (kinds?.length) qs.set("kinds", kinds.join(","));
+  return request(`/api/search?${qs}`, { signal });
 }
 
 export function postTwins(q: TwinQuery): Promise<TwinsResult> {

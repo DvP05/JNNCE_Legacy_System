@@ -33,4 +33,11 @@ describe("LoginForm", () => {
     expect(screen.getByText("Enter a valid email address")).toBeInTheDocument();
     expect(requestLink).not.toHaveBeenCalled();
   });
+
+  it("announces a validation error once, wired to the input", () => {
+    render(<LoginForm />);
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+  });
 });

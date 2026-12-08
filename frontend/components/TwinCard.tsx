@@ -1,13 +1,16 @@
+import { FileLabel } from "@/components/ui/FileLabel";
 import type { Twin } from "@/lib/api";
 
-function Bullets({ title, items }: { title: string; items: string[] }) {
+const label = "font-mono text-xs font-medium uppercase tracking-[0.06em] text-ink-muted";
+
+function Steps({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
   return (
-    <div>
-      <h4 className="text-sm font-medium">{title}</h4>
-      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+    <div className="min-w-0">
+      <h4 className={label}>{title}</h4>
+      <ul className="mt-2 space-y-1.5 text-sm text-ink">
         {items.map((s, i) => (
-          <li key={`${s}-${i}`} className="break-words">
+          <li key={`${s}-${i}`} className="break-words border-l border-rule pl-3">
             {s}
           </li>
         ))}
@@ -16,33 +19,35 @@ function Bullets({ title, items }: { title: string; items: string[] }) {
   );
 }
 
+/** A senior who looked like you: file row, label, match %, what you share, what came next. */
 export function TwinCard({ twin }: { twin: Twin }) {
   return (
     <li
       data-testid="twin-card"
-      className="min-w-0 space-y-3 rounded-lg border p-4"
+      className="min-w-0 space-y-5 rounded-lg border border-rule bg-card p-5 text-ink"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 className="break-words font-medium">{twin.label}</h3>
-        <span className="text-sm font-medium">
-          {`${Math.round(twin.similarity * 100)}% match`}
-        </span>
+      <div className="flex items-start justify-between gap-4 border-b border-rule pb-4">
+        <div className="min-w-0 space-y-2">
+          <FileLabel parts={[`Class of ${twin.batch_year}`]} />
+          <h3 className="break-words font-display text-2xl font-bold leading-[0.95] tracking-[-0.02em]">
+            {twin.label}
+          </h3>
+        </div>
+        <p className="shrink-0 text-right">
+          <span className="block font-display text-3xl font-extrabold leading-[0.95] tracking-[-0.02em] tabular-nums">
+            {`${Math.round(twin.similarity * 100)}%`}
+          </span>
+          <span className={label}>match</span>
+        </p>
       </div>
-      <p className="text-sm text-muted-foreground">{`Class of ${twin.batch_year}`}</p>
       {twin.shared.length > 0 && (
-        <ul aria-label="Shared items" className="flex flex-wrap gap-2">
-          {twin.shared.map((s, i) => (
-            <li
-              key={`${i}-${s}`}
-              className="break-words rounded-full border px-2 py-0.5 text-xs"
-            >
-              {s}
-            </li>
-          ))}
-        </ul>
+        <p className="break-words text-sm">
+          <span className={`${label} mr-2`}>You share</span>
+          {twin.shared.join(" · ")}
+        </p>
       )}
-      <Bullets title="What they did next" items={twin.next_steps} />
-      <Bullets title="Outcomes" items={twin.outcomes} />
+      <Steps title="What they did next" items={twin.next_steps} />
+      <Steps title="Outcomes" items={twin.outcomes} />
     </li>
   );
 }

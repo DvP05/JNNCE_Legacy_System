@@ -2,12 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import {
-  createProfile,
-  errorMessage,
-  updateProfile,
-  type Visibility,
-} from "@/lib/api";
+import { Button } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Field";
+import { FormError } from "@/components/ui/FormError";
+import { createProfile, errorMessage, updateProfile, type Visibility } from "@/lib/api";
 import { BRANCHES } from "@/lib/branches";
 
 import {
@@ -15,7 +13,6 @@ import {
   CHECK,
   CHECK_ROW,
   ConsentFields,
-  INPUT,
   LISTING_CONSENT,
   REQUIRED_CONSENT,
   VisibilitySelect,
@@ -33,19 +30,23 @@ export function ProfileForm() {
   const [listing, setListing] = useState(false);
   const [adult, setAdult] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Validation goes to the field; the server's answer to the form. Never both.
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [yearError, setYearError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const canSubmit =
-    storage && adult && (visibility !== "public_campus" || listing) && !busy;
+  const canSubmit = storage && adult && (visibility !== "public_campus" || listing) && !busy;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const display = name.trim();
     const batch = Number(year);
-    if (display.length < 2) return setError("Enter your name (at least 2 characters)");
-    if (!Number.isInteger(batch) || batch < 1990 || batch > 2035)
-      return setError("Enter your batch year, for example 2024");
     setError(null);
+    const badName = display.length < 2;
+    const badYear = !Number.isInteger(batch) || batch < 1990 || batch > 2035;
+    setNameError(badName ? "Enter your name (at least 2 characters)" : null);
+    setYearError(badYear ? "Enter your batch year, for example 2024" : null);
+    if (badName || badYear) return;
     setBusy(true);
     try {
       await createProfile({
@@ -66,47 +67,43 @@ export function ProfileForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
-      <div>
-        <label htmlFor="display_name" className="block text-sm font-medium">
-          Display name
-        </label>
-        <input
-          id="display_name"
-          autoComplete="name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className={INPUT}
-        />
-      </div>
-      <div>
-        <label htmlFor="batch_year" className="block text-sm font-medium">
-          Batch year
-        </label>
-        <input
+    <form onSubmit={onSubmit} noValidate className="space-y-5">
+      <Field
+        id="display_name"
+        label="Display name"
+        autoComplete="name"
+        value={name}
+        onChange={(e) => {
+          setName(e.target.value);
+          setNameError(null);
+        }}
+        error={nameError}
+      />
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field
           id="batch_year"
+          label="Batch year"
           inputMode="numeric"
           value={year}
-          onChange={(e) => setYear(e.target.value)}
-          className={INPUT}
+          onChange={(e) => {
+            setYear(e.target.value);
+            setYearError(null);
+          }}
+          error={yearError}
         />
-      </div>
-      <div>
-        <label htmlFor="branch" className="block text-sm font-medium">
-          Branch
-        </label>
-        <select
+        <Field
+          as="select"
           id="branch"
+          label="Branch"
           value={branch}
           onChange={(e) => setBranch(e.target.value)}
-          className={INPUT}
         >
           {BRANCHES.map((b) => (
             <option key={b.code} value={b.code}>
               {b.name}
             </option>
           ))}
-        </select>
+        </Field>
       </div>
       <VisibilitySelect
         value={visibility}
@@ -124,18 +121,10 @@ export function ProfileForm() {
         onListing={setListing}
         onAdult={setAdult}
       />
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      )}
-      <button
-        type="submit"
-        disabled={!canSubmit}
-        className="min-h-11 w-full rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-60 sm:w-auto"
-      >
+      <FormError>{error}</FormError>
+      <Button type="submit" disabled={!canSubmit} className="w-full sm:w-auto">
         Create my profile
-      </button>
+      </Button>
     </form>
   );
 }
@@ -166,7 +155,7 @@ export function VisibilitySwitch({ visibility }: { visibility: Visibility }) {
   }
 
   return (
-    <div>
+    <div className="space-y-2">
       <label className={CHECK_ROW}>
         <input
           type="checkbox"
@@ -178,11 +167,7 @@ export function VisibilitySwitch({ visibility }: { visibility: Visibility }) {
         />
         <span>{LISTING_CONSENT}</span>
       </label>
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      )}
+      <FormError>{error}</FormError>
     </div>
   );
 }

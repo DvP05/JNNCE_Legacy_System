@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 import { previewLink, verifyLink } from "@/lib/api";
 
 type State =
@@ -14,6 +15,8 @@ type State =
 function safeRedirect(target: string): string {
   return /^\/(?!\/)/.test(target) && !target.includes("\\") ? target : "/";
 }
+
+const title = "font-display text-4xl font-extrabold leading-[0.95] tracking-[-0.02em] text-ink sm:text-5xl";
 
 export function VerifyLink({ token }: { token: string }) {
   const router = useRouter();
@@ -48,29 +51,35 @@ export function VerifyLink({ token }: { token: string }) {
   }
 
   if (state.kind === "loading") {
-    return <p className="mt-6 text-muted-foreground">Checking your link…</p>;
+    return (
+      <p role="status" className="font-mono text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+        Checking your link…
+      </p>
+    );
   }
   if (state.kind === "invalid") {
     return (
-      <div className="mt-6 space-y-3">
-        <p role="alert">This sign-in link is invalid or has expired.</p>
-        <Link href="/login" className="inline-block underline">
-          Request a new link
-        </Link>
+      <div className="min-w-0 space-y-4">
+        <h1 className={title}>Link expired.</h1>
+        <p role="alert" className="max-w-[55ch] text-ink-muted">
+          This sign-in link is invalid or has expired.
+        </p>
+        <Button href="/login">Request a new link</Button>
       </div>
     );
   }
   return (
-    <div className="mt-6 space-y-3">
-      <h1 className="text-2xl font-bold">Finish signing in</h1>
-      <button
-        type="button"
-        onClick={onContinue}
-        disabled={busy}
-        className="max-w-full break-all rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-60"
-      >
+    <div className="min-w-0 space-y-6">
+      <div className="space-y-4">
+        <Eyebrow>One-time link · not yet used</Eyebrow>
+        <h1 className={title}>Finish signing in</h1>
+        <p className="max-w-[55ch] text-ink-muted">
+          Continue to sign in on this device. The link stops working once you do.
+        </p>
+      </div>
+      <Button onClick={onContinue} disabled={busy} className="max-w-full break-all">
         {`Continue as ${state.email}`}
-      </button>
+      </Button>
     </div>
   );
 }

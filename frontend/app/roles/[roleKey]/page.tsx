@@ -2,9 +2,19 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExplainerList } from "@/components/ExplainerList";
 import { PatternList } from "@/components/PatternList";
+import { River } from "@/components/River";
+import { fileNumber } from "@/components/RoleLedger";
 import { SuppressedNotice } from "@/components/SuppressedNotice";
-import { ApiError, type PathwayResult } from "@/lib/api";
-import { getPathway } from "@/lib/session";
+import { buttonClasses } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { FileLabel } from "@/components/ui/FileLabel";
+import { Page } from "@/components/ui/Page";
+import { Stat } from "@/components/ui/Stat";
+import { ApiError, type PathwayResult, type RiverResult, type RoleSummary } from "@/lib/api";
+import { getPathway, getRiver, getRoles } from "@/lib/session";
+
+const sectionTitle =
+  "break-words font-display text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-ink sm:text-4xl";
 
 export default async function RolePathwayPage({
   params,
@@ -17,6 +27,10 @@ export default async function RolePathwayPage({
   const { verified } = await searchParams;
   const verifiedOnly = verified === "1";
 
+  // The roles list only supplies the file number; the page still works without it.
+  const rolesPromise = getRoles("CSE").catch((): RoleSummary[] => []);
+  // Same for the branch River (this role highlighted); it is omitted if it fails.
+  const riverPromise = getRiver("CSE", roleKey).catch((): RiverResult | null => null);
   let data: PathwayResult;
   try {
     data = await getPathway("CSE", roleKey, verifiedOnly);
@@ -24,6 +38,8 @@ export default async function RolePathwayPage({
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
   }
+  const index = (await rolesPromise).findIndex((r) => r.key === roleKey);
+  const river = await riverPromise;
 
   const toggleHref = verifiedOnly
     ? `/roles/${roleKey}`
@@ -37,27 +53,44 @@ export default async function RolePathwayPage({
     (h.company_segments ?? 0) > 0 ||
     (h.ppo_companies ?? 0) > 0;
 
+  const n = data.cohort_size;
+  const fileParts = [
+    ...(index >= 0 ? [`File ${fileNumber(index)}`] : []),
+    data.role_name,
+    `N=${n === null ? "<5" : n}`,
+  ];
+
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-8 px-4 py-8">
-      <header className="min-w-0">
-        <Link href="/roles" className="text-sm text-muted-foreground">
+    <Page className="space-y-16">
+      <header className="min-w-0 space-y-6">
+        <Link
+          href="/roles"
+          className="-ml-2 inline-flex min-h-11 items-center rounded-md px-2 text-sm font-medium text-ink-muted transition-colors duration-150 hover:text-ink motion-reduce:transition-none"
+        >
           ← All roles
         </Link>
-        <h1 className="mt-2 break-words text-2xl font-bold">{data.role_name}</h1>
-        <p className="mt-1 text-muted-foreground">
-          {data.cohort_size === null
-            ? "Based on fewer than 5 seniors"
-            : `Based on ${data.cohort_size} seniors`}
-        </p>
-        <Link
-          href={toggleHref}
-          aria-pressed={verifiedOnly}
-          className={`mt-3 inline-block rounded-full border px-3 py-1 text-sm ${
-            verifiedOnly ? "bg-primary text-primary-foreground" : ""
-          }`}
-        >
-          Verified only
-        </Link>
+        <div className="grid gap-8 border-b border-rule pb-10 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+          <div className="min-w-0 space-y-4">
+            <FileLabel parts={fileParts} />
+            <h1 className="break-words font-display text-5xl font-extrabold leading-[0.95] tracking-[-0.02em] text-ink sm:text-7xl">
+              {data.role_name}
+            </h1>
+          </div>
+          <div className="flex flex-wrap items-end gap-x-10 gap-y-6">
+            <Stat
+              value={n === null ? "<5" : n}
+              label={n === null ? "Based on fewer than 5 seniors" : `Based on ${n} seniors`}
+            />
+            {/* A link that toggles the filter: aria-pressed isn't allowed on links, so the state is spoken. */}
+            <Link
+              href={toggleHref}
+              className={buttonClasses({ variant: verifiedOnly ? "primary" : "secondary" })}
+            >
+              Verified only
+              <span className="sr-only">{verifiedOnly ? ": on" : ": off"}</span>
+            </Link>
+          </div>
+        </div>
       </header>
 
       <ExplainerList
@@ -70,42 +103,66 @@ export default async function RolePathwayPage({
       ) : (
         <>
           {hasEntry && (
-            <section className="space-y-6">
-              <h2 className="text-lg font-semibold">How they got in</h2>
-              <PatternList title="Entry channels" rows={data.entry_channels} hidden={h.entry_channels ?? 0} as="h3" />
-              <PatternList title="Company types" rows={data.company_segments} hidden={h.company_segments ?? 0} as="h3" />
-              <PatternList
-                title="Internships that became offers"
-                rows={data.ppo_companies} hidden={h.ppo_companies ?? 0}
-                as="h3"
-              />
+            <section className="min-w-0 space-y-6">
+              <h2 className={sectionTitle}>How they got in</h2>
+              <div className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <PatternList title="Entry channels" rows={data.entry_channels} hidden={h.entry_channels ?? 0} as="h3" />
+                <PatternList title="Company types" rows={data.company_segments} hidden={h.company_segments ?? 0} as="h3" />
+                <PatternList
+                  title="Internships that became offers"
+                  rows={data.ppo_companies}
+                  hidden={h.ppo_companies ?? 0}
+                  as="h3"
+                />
+              </div>
             </section>
           )}
-          <PatternList title="Courses" rows={data.courses} hidden={h.courses ?? 0} />
-          <PatternList title="Internships" rows={data.internships} hidden={h.internships ?? 0} />
-          <PatternList title="Skills" rows={data.skills} hidden={h.skills ?? 0} />
-          <PatternList title="Project domains" rows={data.project_domains} hidden={h.project_domains ?? 0} />
+
+          <section className="min-w-0 space-y-6">
+            <h2 className={sectionTitle}>What they shared</h2>
+            <div className="grid items-start gap-4 md:grid-cols-2">
+              <PatternList title="Courses" rows={data.courses} hidden={h.courses ?? 0} as="h3" />
+              <PatternList title="Internships" rows={data.internships} hidden={h.internships ?? 0} as="h3" />
+              <PatternList title="Skills" rows={data.skills} hidden={h.skills ?? 0} as="h3" />
+              <PatternList title="Project domains" rows={data.project_domains} hidden={h.project_domains ?? 0} as="h3" />
+            </div>
+          </section>
 
           {data.seniors.length > 0 && (
-            <section>
-              <h2 className="text-lg font-semibold">Seniors on this path</h2>
-              <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <section className="min-w-0 space-y-6">
+              <h2 className={sectionTitle}>Seniors on this path</h2>
+              <p className="max-w-[60ch] text-ink-muted">Only seniors who chose to be named are listed.</p>
+              <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {data.seniors.map((s) => (
-                  <li key={s.person_id} className="min-w-0 rounded-lg border p-3">
-                    <div className="break-words font-medium">{s.display_name}</div>
-                    <div className="text-sm text-muted-foreground">
-                      Batch {s.batch_year}
-                    </div>
-                    <div className="break-words text-sm">
-                      {[s.current_title, s.company].filter(Boolean).join(" · ")}
-                    </div>
-                  </li>
+                  <Card as="li" key={s.person_id} label={<FileLabel parts={[`Batch ${s.batch_year}`]} />}>
+                    <p className="break-words font-display text-2xl font-bold leading-[0.95] tracking-[-0.02em]">
+                      {s.display_name}
+                    </p>
+                    {(s.current_title || s.company) && (
+                      <p className="mt-2 break-words text-sm text-ink-muted">
+                        {[s.current_title, s.company].filter(Boolean).join(" · ")}
+                      </p>
+                    )}
+                  </Card>
                 ))}
               </ul>
             </section>
           )}
         </>
       )}
-    </main>
+
+      {river && (
+        <section className="min-w-0 space-y-6">
+          <div className="min-w-0 space-y-4">
+            <h2 className={sectionTitle}>Where this path sits in the river</h2>
+            <p className="max-w-[60ch] text-ink-muted">
+              {"How CSE seniors' paths flowed from first project to first outcome."}
+              {river.nodes.some((x) => x.role_key === roleKey) && ` Flows into ${data.role_name} are marked.`}
+            </p>
+          </div>
+          <River data={river} roleName={data.role_name} />
+        </section>
+      )}
+    </Page>
   );
 }

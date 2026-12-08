@@ -1,20 +1,53 @@
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { DangerZone } from "@/components/DangerZone";
 import { ExplainerForm } from "@/components/ExplainerForm";
+import { ME_SECTIONS, MeSectionNav, type MeSectionId } from "@/components/MeSectionNav";
 import { PendingLinkResume } from "@/components/PendingLinkResume";
 import { ProfileForm, VisibilitySwitch } from "@/components/ProfileForm";
 import { TimelineEditor } from "@/components/TimelineEditor";
 import { TrustStatus } from "@/components/TrustStatus";
-import type {
-  EventOut,
-  MyExplainer,
-  RoleOption,
-  TrustOut,
-  VouchGiven,
-} from "@/lib/api";
+import { Card } from "@/components/ui/Card";
+import { Eyebrow } from "@/components/ui/Eyebrow";
+import { Page } from "@/components/ui/Page";
+import { PageHeader } from "@/components/ui/PageHeader";
+import type { EventOut, MyExplainer, RoleOption, TrustOut, VouchGiven } from "@/lib/api";
 import { getMe, serverFetch } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
+
+/** One ledger section: numbered mono eyebrow + display h2; anchor target for the section nav. */
+function Section({
+  id,
+  n,
+  title,
+  children,
+}: {
+  id: MeSectionId;
+  n: number;
+  title: string;
+  children: ReactNode;
+}) {
+  const label = ME_SECTIONS.find((s) => s.id === id)!.label;
+  return (
+    <section
+      id={id}
+      aria-labelledby={`${id}-h`}
+      className="min-w-0 scroll-mt-20 space-y-5 border-t border-rule pt-6 lg:scroll-mt-8"
+    >
+      <div className="space-y-3">
+        <Eyebrow>{`${String(n).padStart(2, "0")} — ${label}`}</Eyebrow>
+        <h2
+          id={`${id}-h`}
+          className="break-words font-display text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-ink sm:text-4xl"
+        >
+          {title}
+        </h2>
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export default async function MePage() {
   const me = await getMe();
@@ -30,67 +63,78 @@ export default async function MePage() {
       ])
     : [[], null, [], [], []];
 
+  const showExplainers = roles.length > 0 || mine.length > 0;
+  const present: MeSectionId[] = person
+    ? [
+        "profile",
+        "timeline",
+        ...(trust ? (["trust"] as const) : []),
+        ...(showExplainers ? (["explainers"] as const) : []),
+        "data",
+      ]
+    : ["profile", "data"];
+  const nav = ME_SECTIONS.filter((s) => present.includes(s.id));
+  const n = (id: MeSectionId) => present.indexOf(id) + 1;
+
+  const data = (
+    <Section id="data" n={n("data")} title="Your data">
+      <DangerZone email={me.account.email} />
+    </Section>
+  );
+
   return (
-    <main className="mx-auto w-full max-w-2xl space-y-8 px-4 py-8">
-      <PendingLinkResume />
-      {person ? (
-        <>
-          <header>
-            <h1 className="break-words text-2xl font-bold">{person.display_name}</h1>
-            <p className="text-sm text-muted-foreground">
-              {`${person.branch_code} · batch of ${person.batch_year}`}
-            </p>
-          </header>
-          <section aria-labelledby="visibility-h" className="space-y-2">
-            <h2 id="visibility-h" className="text-lg font-semibold">
-              Visibility
-            </h2>
-            <VisibilitySwitch visibility={person.visibility} />
-          </section>
-          {trust && <TrustStatus trust={trust} given={given} />}
-          <section aria-labelledby="timeline-h" className="space-y-3">
-            <h2 id="timeline-h" className="text-lg font-semibold">
-              Your timeline
-            </h2>
-            <TimelineEditor events={events} />
-          </section>
-          {(roles.length > 0 || mine.length > 0) && (
-            <section aria-labelledby="explainer-h" className="space-y-3">
-              <h2 id="explainer-h" className="text-lg font-semibold">
-                Describe a day in your role
-              </h2>
-              <ExplainerForm
-                roles={roles}
-                mine={mine}
-                batchYear={person.batch_year}
-              />
-            </section>
-          )}
-          <section aria-labelledby="data-h" className="space-y-3">
-            <h2 id="data-h" className="text-lg font-semibold">
-              Your data
-            </h2>
-            <DangerZone email={me.account.email} />
-          </section>
-        </>
-      ) : (
-        <>
-          <header>
-            <h1 className="text-2xl font-bold">Create your profile</h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Share your path so juniors can learn from it. You choose what is
-              visible, and you can delete everything at any time.
-            </p>
-          </header>
-          <ProfileForm />
-          <section aria-labelledby="data-h" className="space-y-3">
-            <h2 id="data-h" className="text-lg font-semibold">
-              Your data
-            </h2>
-            <DangerZone email={me.account.email} />
-          </section>
-        </>
-      )}
-    </main>
+    <Page>
+      <div className="space-y-10">
+        <PendingLinkResume />
+        {person ? (
+          <PageHeader
+            eyebrow={`Your file · ${person.branch_code} · Batch of ${person.batch_year}`}
+            title={person.display_name}
+          />
+        ) : (
+          <PageHeader
+            eyebrow="Your file · not started"
+            title="Create your profile"
+            description="Share your path so juniors can learn from it. You choose what is visible, and you can delete everything at any time."
+          />
+        )}
+
+        <div className="grid gap-8 lg:grid-cols-[10rem_minmax(0,1fr)] lg:gap-12">
+          <MeSectionNav sections={nav} />
+          <div className="min-w-0 max-w-3xl space-y-14">
+            {person ? (
+              <>
+                <Section id="profile" n={n("profile")} title="Visibility">
+                  <VisibilitySwitch visibility={person.visibility} />
+                </Section>
+                <Section id="timeline" n={n("timeline")} title="Your timeline">
+                  <TimelineEditor events={events} />
+                </Section>
+                {trust && (
+                  <Section id="trust" n={n("trust")} title="Verification">
+                    <TrustStatus trust={trust} given={given} />
+                  </Section>
+                )}
+                {showExplainers && (
+                  <Section id="explainers" n={n("explainers")} title="Describe a day in your role">
+                    <ExplainerForm roles={roles} mine={mine} batchYear={person.batch_year} />
+                  </Section>
+                )}
+                {data}
+              </>
+            ) : (
+              <>
+                <Section id="profile" n={n("profile")} title="Your details">
+                  <Card>
+                    <ProfileForm />
+                  </Card>
+                </Section>
+                {data}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </Page>
   );
 }

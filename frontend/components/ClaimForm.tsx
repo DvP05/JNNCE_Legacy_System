@@ -1,12 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import {
-  ConsentFields,
-  VisibilitySelect,
-} from "@/components/ConsentFields";
+import { ConsentFields, VisibilitySelect } from "@/components/ConsentFields";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Eyebrow } from "@/components/ui/Eyebrow";
+import { FileLabel } from "@/components/ui/FileLabel";
+import { FormError } from "@/components/ui/FormError";
 import {
   ApiError,
   confirmClaim,
@@ -22,11 +23,12 @@ type State =
   | { kind: "signedout" }
   | { kind: "invalid" };
 
+const title =
+  "break-words font-display text-4xl font-extrabold leading-[0.95] tracking-[-0.02em] text-ink sm:text-5xl";
+
 export function ClaimForm({ token }: { token: string }) {
   const router = useRouter();
-  const [state, setState] = useState<State>(
-    token ? { kind: "loading" } : { kind: "invalid" },
-  );
+  const [state, setState] = useState<State>(token ? { kind: "loading" } : { kind: "invalid" });
   const [visibility, setVisibility] = useState<Visibility>("aggregate_only");
   const [storage, setStorage] = useState(false);
   const [listing, setListing] = useState(false);
@@ -55,8 +57,7 @@ export function ClaimForm({ token }: { token: string }) {
     };
   }, [token]);
 
-  const canSubmit =
-    storage && adult && (visibility !== "public_campus" || listing) && !busy;
+  const canSubmit = storage && adult && (visibility !== "public_campus" || listing) && !busy;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -81,68 +82,81 @@ export function ClaimForm({ token }: { token: string }) {
   }
 
   if (state.kind === "loading") {
-    return <p className="mt-6 text-muted-foreground">Checking your link…</p>;
+    return (
+      <p
+        role="status"
+        className="font-mono text-xs font-medium uppercase tracking-[0.06em] text-ink-muted"
+      >
+        Checking your link…
+      </p>
+    );
   }
   if (state.kind === "invalid") {
     return (
-      <p role="alert" className="mt-6">
-        This claim link is invalid or has expired.
-      </p>
+      <div className="min-w-0 space-y-4">
+        <h1 className={title}>Link expired.</h1>
+        <p role="alert" className="max-w-[55ch] text-ink-muted">
+          This claim link is invalid or has expired.
+        </p>
+        <Button href="/me">Go to your profile</Button>
+      </div>
     );
   }
   if (state.kind === "signedout") {
     return (
-      <div className="mt-6 space-y-3">
-        <p>Sign in, then reopen this link to claim your profile.</p>
-        <Link
-          href="/login"
-          className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 py-2 text-primary-foreground"
-        >
-          Sign in to continue
-        </Link>
+      <div className="min-w-0 space-y-4">
+        <Eyebrow>Claim link · sign in first</Eyebrow>
+        <h1 className={title}>Sign in to claim.</h1>
+        <p className="max-w-[55ch] text-ink-muted">
+          Sign in, then reopen this link to claim your profile.
+        </p>
+        <Button href="/login">Sign in to continue</Button>
       </div>
     );
   }
   const { rec } = state;
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
-      <h1 className="text-2xl font-bold">Claim your profile</h1>
-      <div className="rounded-md border p-3">
-        <p className="break-words font-medium">{rec.display_name}</p>
-        <p className="text-sm text-muted-foreground">
+    <div className="min-w-0 space-y-6">
+      <div className="space-y-4">
+        <Eyebrow>Claim link · one-time</Eyebrow>
+        <h1 className={title}>Claim your profile</h1>
+        <p className="max-w-[55ch] text-ink-muted">
+          The department pre-loaded this profile. Claiming it makes it yours to edit, hide or
+          delete.
+        </p>
+      </div>
+      <Card label={<FileLabel parts={["Profile on file"]} />}>
+        <p className="break-words font-display text-2xl font-bold tracking-[-0.02em] text-ink">
+          {rec.display_name}
+        </p>
+        <p className="mt-1 text-sm text-ink-muted">
           {`${rec.branch_code} · batch of ${rec.batch_year} · ${rec.events} timeline ${
             rec.events === 1 ? "entry" : "entries"
           }`}
         </p>
-      </div>
-      <VisibilitySelect
-        value={visibility}
-        onChange={(v) => {
-          setVisibility(v);
-          if (v !== "public_campus") setListing(false);
-        }}
-      />
-      <ConsentFields
-        visibility={visibility}
-        storage={storage}
-        listing={listing}
-        adult={adult}
-        onStorage={setStorage}
-        onListing={setListing}
-        onAdult={setAdult}
-      />
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      )}
-      <button
-        type="submit"
-        disabled={!canSubmit}
-        className="min-h-11 w-full rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-60 sm:w-auto"
-      >
-        Claim this profile
-      </button>
-    </form>
+      </Card>
+      <form onSubmit={onSubmit} noValidate className="space-y-5">
+        <VisibilitySelect
+          value={visibility}
+          onChange={(v) => {
+            setVisibility(v);
+            if (v !== "public_campus") setListing(false);
+          }}
+        />
+        <ConsentFields
+          visibility={visibility}
+          storage={storage}
+          listing={listing}
+          adult={adult}
+          onStorage={setStorage}
+          onListing={setListing}
+          onAdult={setAdult}
+        />
+        <FormError>{error}</FormError>
+        <Button type="submit" disabled={!canSubmit} className="w-full sm:w-auto">
+          Claim this profile
+        </Button>
+      </form>
+    </div>
   );
 }

@@ -2,6 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Field } from "@/components/ui/Field";
+import { FormError } from "@/components/ui/FormError";
 import {
   errorMessage,
   listStaffPeople,
@@ -11,12 +16,11 @@ import {
   type StaffState,
 } from "@/lib/api";
 
-const BTN =
-  "inline-flex min-h-11 items-center justify-center rounded-md border px-4 py-2 disabled:opacity-60";
-
 function fmt(iso: string): string {
   return iso.slice(0, 10);
 }
+
+const dt = "font-mono text-xs font-medium uppercase tracking-[0.06em] text-ink-muted";
 
 export function StaffPeople({ initial }: { initial: StaffPerson[] }) {
   const router = useRouter();
@@ -54,73 +58,70 @@ export function StaffPeople({ initial }: { initial: StaffPerson[] }) {
   }
 
   return (
-    <div className="space-y-3">
-      <div>
-        <label htmlFor="staff-state" className="block text-sm font-medium">
-          Show
-        </label>
-        <select
-          id="staff-state"
-          value={state}
-          onChange={(e) => onFilter(e.target.value as StaffState)}
-          className="mt-1 min-h-11 w-full rounded-md border px-3 py-2 sm:w-48"
-        >
-          <option value="pending">Pending</option>
-          <option value="verified">Verified</option>
-          <option value="all">All</option>
-        </select>
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      )}
+    <div className="space-y-4">
+      <Field
+        as="select"
+        id="staff-state"
+        label="Show"
+        value={state}
+        onChange={(e) => onFilter(e.target.value as StaffState)}
+        className="sm:max-w-48"
+      >
+        <option value="pending">Pending</option>
+        <option value="verified">Verified</option>
+        <option value="all">All</option>
+      </Field>
+      <FormError>{error}</FormError>
       {rows.length === 0 ? (
-        <p className="text-muted-foreground">No profiles here.</p>
+        <p className="text-ink-muted">No profiles here.</p>
       ) : (
-        <ul className="space-y-3">
+        <ul className="grid gap-3 md:grid-cols-2">
           {rows.map((p) => (
-            <li key={p.person_id} className="min-w-0 rounded-lg border p-3">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="break-words font-medium">{p.display_name}</span>
-                <span className="text-sm text-muted-foreground">{`#${p.person_id}`}</span>
+            <Card as="li" key={p.person_id} className="flex flex-col">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <span className="min-w-0 break-words font-display text-xl font-bold tracking-[-0.02em] text-ink">
+                  {p.display_name}
+                </span>
+                <span className="font-mono text-xs font-medium tracking-[0.06em] text-ink-muted">{`#${p.person_id}`}</span>
               </div>
-              <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                <dt className="text-muted-foreground">Batch</dt>
+              <div className="mt-2">
+                <Badge tone={p.counted ? "success" : "neutral"}>
+                  {p.counted ? `Counted · ${p.via ?? "—"}` : "Not counted"}
+                </Badge>
+              </div>
+              <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 text-sm text-ink">
+                <dt className={dt}>Batch</dt>
                 <dd>{p.batch_year}</dd>
-                <dt className="text-muted-foreground">Branch</dt>
+                <dt className={dt}>Branch</dt>
                 <dd>{p.branch_code}</dd>
-                <dt className="text-muted-foreground">Origin</dt>
+                <dt className={dt}>Origin</dt>
                 <dd>{p.origin}</dd>
-                <dt className="text-muted-foreground">Email</dt>
+                <dt className={dt}>Email</dt>
                 <dd className="break-all">{p.email ?? "—"}</dd>
-                <dt className="text-muted-foreground">Counted</dt>
-                <dd>{p.counted ? `Yes (${p.via ?? "—"})` : "No"}</dd>
-                <dt className="text-muted-foreground">Created</dt>
+                <dt className={dt}>Created</dt>
                 <dd>{fmt(p.created_at)}</dd>
               </dl>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-auto flex flex-wrap gap-2 pt-4">
                 {p.via === "staff" ? (
-                  <button
-                    type="button"
-                    className={`${BTN} w-full sm:w-auto`}
+                  <Button
+                    variant="secondary"
+                    className="w-full sm:w-auto"
                     disabled={busyId === p.person_id}
                     onClick={() => act(p.person_id, unverifyPerson)}
                   >
                     Unverify
-                  </button>
+                  </Button>
                 ) : (
-                  <button
-                    type="button"
-                    className={`${BTN} w-full sm:w-auto`}
+                  <Button
+                    className="w-full sm:w-auto"
                     disabled={busyId === p.person_id}
                     onClick={() => act(p.person_id, verifyPerson)}
                   >
                     Verify
-                  </button>
+                  </Button>
                 )}
               </div>
-            </li>
+            </Card>
           ))}
         </ul>
       )}

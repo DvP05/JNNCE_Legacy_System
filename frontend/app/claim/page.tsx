@@ -1,14 +1,15 @@
 "use client";
 
 import { ClaimForm } from "@/components/ClaimForm";
+import { Page } from "@/components/ui/Page";
 import { useFragmentToken } from "@/lib/useFragmentToken";
 
 // The token travels in the URL fragment so it never reaches server logs or Referer headers.
-export default function Page() {
+export default function ClaimPage() {
   const token = useFragmentToken();
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-10">
-      {token !== null && <ClaimForm token={token} />}
-    </main>
+    <Page>
+      <div className="max-w-xl">{token !== null && <ClaimForm token={token} />}</div>
+    </Page>
   );
 }

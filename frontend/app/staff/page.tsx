@@ -1,11 +1,43 @@
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { StaffClaimLinks } from "@/components/StaffClaimLinks";
 import { StaffExplainers } from "@/components/StaffExplainers";
 import { StaffPeople } from "@/components/StaffPeople";
+import { Card } from "@/components/ui/Card";
+import { Eyebrow } from "@/components/ui/Eyebrow";
+import { Page } from "@/components/ui/Page";
+import { PageHeader } from "@/components/ui/PageHeader";
 import type { StaffExplainer, StaffPerson } from "@/lib/api";
 import { getMe, serverFetch } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
+
+function Section({
+  id,
+  eyebrow,
+  title,
+  children,
+}: {
+  id: string;
+  eyebrow: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="min-w-0 space-y-5 border-t border-rule pt-6">
+      <div className="space-y-3">
+        <Eyebrow>{eyebrow}</Eyebrow>
+        <h2
+          id={id}
+          className="break-words font-display text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-ink"
+        >
+          {title}
+        </h2>
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export default async function StaffPage() {
   const me = await getMe();
@@ -15,26 +47,33 @@ export default async function StaffPage() {
     serverFetch<StaffExplainer[]>("/api/staff/explainers?status=pending"),
   ]);
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-8 px-4 py-8">
-      <h1 className="text-2xl font-bold">Staff console</h1>
-      <section aria-labelledby="people-h" className="space-y-3">
-        <h2 id="people-h" className="text-lg font-semibold">
-          Profiles
-        </h2>
-        <StaffPeople initial={people} />
-      </section>
-      <section aria-labelledby="explainers-h" className="space-y-3">
-        <h2 id="explainers-h" className="text-lg font-semibold">
-          Explainers awaiting review
-        </h2>
-        <StaffExplainers initial={explainers} />
-      </section>
-      <section aria-labelledby="claims-h" className="space-y-3">
-        <h2 id="claims-h" className="text-lg font-semibold">
-          Claim links
-        </h2>
-        <StaffClaimLinks />
-      </section>
-    </main>
+    <Page>
+      <div className="space-y-10">
+        <PageHeader
+          eyebrow="Staff only"
+          title="Staff console"
+          description="Verify profiles, review seniors' notes before they go public, and hand pre-loaded profiles to their owners."
+        />
+        <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
+          <div className="min-w-0 space-y-12 lg:col-span-8">
+            <Section id="people-h" eyebrow="01 — Verification" title="Profiles">
+              <StaffPeople initial={people} />
+            </Section>
+            <Section id="explainers-h" eyebrow="02 — Review" title="Explainers awaiting review">
+              <StaffExplainers initial={explainers} />
+            </Section>
+          </div>
+          <div className="min-w-0 lg:col-span-4">
+            <div className="lg:sticky lg:top-8">
+              <Section id="claims-h" eyebrow="03 — Hand over" title="Claim links">
+                <Card>
+                  <StaffClaimLinks />
+                </Card>
+              </Section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Page>
   );
 }

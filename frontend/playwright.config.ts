@@ -35,6 +35,7 @@ export default defineConfig({
     },
     {
       command: "npm run dev",
+      env: { NEXT_TEST_PROXY: "1" }, // visual.spec stands in a River response (next.onFetch)
       url: "http://localhost:3000",
       reuseExistingServer: true,
       timeout: 120_000,
