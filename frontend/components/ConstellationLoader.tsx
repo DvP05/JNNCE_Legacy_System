@@ -61,7 +61,7 @@ type Mode = "graph" | "list";
  * If the graph fails anyway (chunk won't load, WebGL refused or lost), it falls
  * back to the list with the "can't draw" note; "View as graph" tries again.
  */
-export function ConstellationLoader({ data }: { data: ConstellationResult }) {
+export function ConstellationLoader({ data, initialMode }: { data: ConstellationResult; initialMode?: Mode }) {
   // "none" = draw the graph; undefined = not known yet (server / first paint).
   const reason = useSyncExternalStore(
     subscribeGraphFallback,
@@ -69,7 +69,8 @@ export function ConstellationLoader({ data }: { data: ConstellationResult }) {
     () => undefined,
   );
   const reduceMotion = useReducedMotion();
-  const [choice, setChoice] = useState<Mode | null>(null);
+  // ?view=list (initialMode) starts as the list, as if the user had chosen it; the toggle still works.
+  const [choice, setChoice] = useState<Mode | null>(initialMode ?? null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0); // remounts the boundary on a retry
   const fail = useCallback(() => setFailed(true), []);

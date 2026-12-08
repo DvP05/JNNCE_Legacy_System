@@ -83,6 +83,14 @@ The default `console` backend only prints links, so real sign-in emails need an 
 
 `npm run e2e` runs the trust, claim and explainer flows on desktop and a 375px mobile viewport; its API gets two staff emails through `ADMIN_EMAILS`. Staff sign-in is rate limited to one link per email per minute, so wait a minute before re-running it. `npm run e2e:pwa` builds the app and checks the installable shell and offline page against a production server on port 3100 (service workers do not register in `npm run dev`).
 
+#### Pages, theme and checks
+
+* **Theme**: the header's theme toggle switches System / Light / Dark; the choice is kept in `localStorage` (`legacy-theme`) and applied before first paint.
+* **`/explore`**: the Legacy Constellation, a graph of roles, courses, skills, companies and project areas joined where at least 5 seniors share both. It draws with WebGL (sigma, loaded only on this page) and falls back to a list on low-end devices, without WebGL2, or under reduced motion; "View as list" / "View as graph" switches, and `/explore?view=list` opens the list directly.
+* **`/search`**: the header search box suggests roles, courses, skills, companies and project areas as you type (2+ characters); Enter opens `/search?q=...` with the results grouped by kind. It only searches the safe vocabulary (see `docs/privacy.md`).
+* **`npm run check:contrast`** checks every design-token text/background pair for WCAG AA in both themes; **`npm run check:slop`** checks the source against the design profile's banned patterns (`.ux-profile.md`).
+* `npm run e2e` also runs axe accessibility checks (`e2e/a11y.spec.ts`: no serious or critical violations on the key pages, light and dark, desktop and 375px) and `e2e/visual.spec.ts`, which saves full-page screenshots to `frontend/test-results/screens/` (git-ignored) for review. The e2e dev server runs with `NEXT_TEST_PROXY=1` so a spec can stand in a server-side API response; if you reuse a dev server you started yourself, start it the same way.
+
 `npm install` works because `.npmrc` sets `legacy-peer-deps`. `npm run dev` serves on port 3000 and needs the API on port 8000. `npm run e2e` starts the API and web servers itself, but needs the dev database running, migrated and seeded (the `legacy` database, seed 42).
 
 ---

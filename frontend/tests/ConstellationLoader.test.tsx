@@ -82,6 +82,15 @@ describe("ConstellationLoader", () => {
     expect(screen.getByRole("region", { name: "Roles" })).toBeInTheDocument();
   });
 
+  it("?view=list (initialMode) starts as the list on a capable device, and the toggle still works", async () => {
+    render(<ConstellationLoader data={constellation} initialMode="list" />);
+    expect(screen.queryByTestId("constellation-graph")).toBeNull();
+    expect(screen.getByRole("region", { name: "Roles" })).toBeInTheDocument();
+    expect(screen.queryByText(/Showing the list/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "View as graph" }));
+    expect(await screen.findByTestId("constellation-graph")).toBeInTheDocument();
+  });
+
   it("the graph's chunk fails to load: the list, with the can't-draw note, not the error page", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {}); // React reports the caught error
     device.graph = "reject";

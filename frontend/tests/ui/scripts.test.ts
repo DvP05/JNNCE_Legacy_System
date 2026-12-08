@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { tokens } from "@/lib/tokens";
-// @ts-expect-error -- plain ESM script without type declarations
 import { parseCssTokens } from "@/scripts/check-contrast.mjs";
 
 const root = path.resolve(__dirname, "../..");
@@ -16,7 +15,7 @@ const run = (script: string, ...args: string[]) =>
 describe("design token source of truth", () => {
   it("globals.css declares exactly the values in lib/tokens.ts for both themes", () => {
     const css = readFileSync(path.join(root, "app/globals.css"), "utf8");
-    const parsed = parseCssTokens(css);
+    const parsed = parseCssTokens(css) as Record<"light" | "dark", Record<string, string>>;
     for (const theme of ["light", "dark"] as const) {
       for (const [name, value] of Object.entries(tokens[theme])) {
         expect(parsed[theme][name], `${theme} --${name}`).toBe(value.toLowerCase());

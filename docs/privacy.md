@@ -1,4 +1,4 @@
-# Privacy notes (Phase 2b)
+# Privacy notes (Phase 3)
 
 Policy version: `2026-11-v1` (stored with every consent row).
 
@@ -23,6 +23,29 @@ Counts are distinct people, never events.
 - Pattern rows (courses, skills, companies, channels) are shown only if at least 5 people share them. Withheld rows are counted in `hidden_rows` for that list.
 - Path Twin cards only show `public_campus` people. `aggregate_only` people are never returned as a twin.
 - The outcome distribution is computed over the 20 most similar people (all visibilities). Outcome labels shared by fewer than 5 people are folded into one "Other paths" entry, which is shown only if its total is at least 5 (otherwise omitted), so a unique free-text outcome never appears. The distribution is suppressed when that neighbourhood has fewer than 5 people. It is also suppressed when the people in the neighbourhood who are not shown as twin cards number between 1 and 4, because the hidden remainder could be deduced from the cards.
+
+## Safe vocabulary (Phase 3)
+
+Every name the public pages show (roles, courses, skills, companies, project areas) comes from the branch's *safe vocabulary*, `privacy.safe_entities(branch_id)`. An entity is safe for non-staff only if at least 5 counted people in that branch reference it (as the event's entity, its organisation, or a skill on it), or it is a role with at least one counted `public_campus` holder in that branch. A course or company that only one or two people typed never appears anywhere, not even as a search suggestion.
+
+## River of Paths (`/roles`, `/roles/[role]`)
+
+Each counted graduate contributes one path of three stages: (1) the project area of their earliest project in semester 6 or earlier, else "No project yet"; (2) the company segment of their earliest internship, else "No internship" ("Unlisted company" when the company has no segment); (3) their earliest outcome (role name, "Higher studies" or "Other paths").
+
+- A stage value shared by fewer than 5 people is folded into "Other" at that stage.
+- A link (people who went from one value to the next) is shown only if at least 5 people share it. While any link is below 5, values are coarsened first: the smallest non-"Other" value touching a small link is folded into "Other" and everything is recounted. Only when the remaining small links all involve "Other" are people removed: everyone whose path uses a withheld link is dropped, and the counts are recomputed until every link has at least 5 (`hidden_links` says how many were withheld).
+- Flow is conserved: the people into a value equal the people out of it, and equal the value's own count. `total_people` is the number of people *retained*; it is withheld when below 5.
+- The removed count and the branch's raw counted-graduate population are never published anywhere (not on the River, the landing page or any header), because population − retained would reveal a group smaller than 5.
+
+## Legacy Constellation (`/explore`)
+
+- Nodes are safe-vocabulary roles, courses, skills, companies and project areas that at least 5 counted people share.
+- A line (edge) joins two nodes only if at least 5 counted people had both. Edges below 5 are withheld; `hidden_edges` reports only how many, as an integer, never which.
+- At most 120 nodes and 360 edges are drawn (nodes are capped first; ties broken by name).
+
+## Search (header box, `/search`, form suggestions)
+
+Search (`GET /api/search`) only matches the safe vocabulary above, so it never reveals a name fewer than 5 counted people used. Each hit shows a people count when it is at least 5; below that it reads "fewer than 5" (the API sends `null`). Names are never matched against people, emails or free-text notes.
 
 ## Who counts, and why (fake accounts)
 
@@ -100,3 +123,4 @@ Both are on the "My profile" page (`/me`) under "Your data".
 - Migration 0004 marks every row that exists at upgrade time as `seed`. That is fine for the demo, but a database that already holds real self-service profiles would need a different backfill.
 - Names are matched exactly after normalisation. Names that use look-alike characters from other scripts (for example a Cyrillic letter in place of a Latin one) create separate, duplicate entities; keep this in mind for imports.
 - Repeated or varied queries can in principle be intersected to learn about small groups. K = 5 is applied per answer, not across a user's whole query history.
+- Constellation complements (accepted for now): a node's count minus an edge's count gives the number of people who had A but not B, and that difference can be below 5. This is the same class of disclosure as a pathway's cohort size minus a row's count: it reveals a count, not who those people are, and only pairwise. Whether to round or perturb published counts branch-wide is an open decision for later.

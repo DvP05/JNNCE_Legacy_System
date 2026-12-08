@@ -5,6 +5,8 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "pwa.spec.ts",
+  // Its own output dir, so this run doesn't wipe the e2e run's screenshots in test-results/screens.
+  outputDir: "test-results/pwa",
   timeout: 30_000,
   reporter: "list",
   use: { baseURL: "http://localhost:3100" },

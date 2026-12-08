@@ -64,13 +64,12 @@ describe("graphFallback: probe and order", () => {
 // (The build output is checked as well: see the task report.)
 describe("constellation chunk isolation (source)", () => {
   const root = path.resolve(__dirname, "..");
-  const files = ["app", "components", "lib"].flatMap(function walk(dir: string): string[] {
-    const abs = path.join(root, dir);
-    return readdirSync(abs).flatMap((name) => {
+  const walk = (dir: string): string[] =>
+    readdirSync(path.join(root, dir)).flatMap((name) => {
       const rel = path.join(dir, name);
       return statSync(path.join(root, rel)).isDirectory() ? walk(rel) : /\.tsx?$/.test(name) ? [rel] : [];
     });
-  });
+  const files = ["app", "components", "lib"].flatMap((dir) => walk(dir));
   const src = (f: string) => readFileSync(path.join(root, f), "utf8");
 
   it("only components/Constellation.tsx imports sigma / graphology", () => {

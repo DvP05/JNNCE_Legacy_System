@@ -1,25 +1,14 @@
-import { expect, test, type Page } from "@playwright/test";
-
-async function searchTwins(page: Page) {
-  await page.goto("/twins");
-  await page.getByLabel("Semester").selectOption("5");
-  const input = page.getByLabel("Courses, skills, projects");
-  for (const tag of ["Machine Learning", "Python", "DBMS"]) {
-    await input.fill(tag);
-    await input.press("Enter");
-  }
-  await page.getByRole("button", { name: "Find my twins" }).click();
-  await expect(page.getByTestId("twin-card")).toHaveCount(5);
-}
-
-const scrollWidth = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth);
+import { expect, test } from "@playwright/test";
+import { scrollWidth, searchTwins } from "./helpers";
 
 test("roles list and ML Engineer pathway", async ({ page }) => {
   await page.goto("/roles");
   const links = page.locator('a[href^="/roles/"]');
   expect(await links.count()).toBeGreaterThanOrEqual(6);
   await page.getByRole("link", { name: /ML Engineer/ }).click();
+  // The first visit compiles /roles/[roleKey] in the dev server; with the other specs
+  // running in parallel that can take longer than the default 5 s.
+  await expect(page).toHaveURL(/\/roles\/ml-engineer$/, { timeout: 20_000 });
   await expect(page.getByText(/Based on \d+ seniors/)).toBeVisible();
 });
 

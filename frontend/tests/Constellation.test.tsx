@@ -9,6 +9,7 @@ import { constellation } from "./fixtures/constellation";
 type Handler = (payload: unknown) => void;
 type Fake = {
   graph: Graph;
+  container: HTMLElement;
   options: {
     settings?: Record<string, unknown>;
     styles: { nodes: { labelVisibility: (a: unknown, st: { isHovered: boolean }) => string } };

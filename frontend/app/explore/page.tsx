@@ -8,7 +8,12 @@ import { getConstellation } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Legacy Constellation · JNNCE Legacy" };
 
-export default async function ExplorePage() {
+export default async function ExplorePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string | string[] }>;
+}) {
+  const { view } = await searchParams;
   let data: ConstellationResult;
   try {
     data = await getConstellation("CSE");
@@ -24,7 +29,7 @@ export default async function ExplorePage() {
         title="Legacy Constellation"
         description="Every role, course, skill, company and project area that at least 5 seniors share, and how they connect: a line joins two when at least 5 seniors had both. Pick one to see what its seniors also had."
       />
-      <ConstellationLoader data={data} />
+      <ConstellationLoader data={data} initialMode={view === "list" ? "list" : undefined} />
     </Page>
   );
 }
