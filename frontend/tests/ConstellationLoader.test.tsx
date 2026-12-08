@@ -1,30 +1,58 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 import { ConstellationLoader } from "@/components/ConstellationLoader";
 import type { FallbackReason } from "@/lib/device";
 import { constellation } from "./fixtures/constellation";
 
-const device = vi.hoisted(() => ({ reason: null as FallbackReason | null }));
+const device = vi.hoisted(() => ({
+  reason: null as FallbackReason | null,
+  // How the stand-in graph behaves: draws, its chunk fails to load, or the renderer reports a failure.
+  graph: "ok" as "ok" | "reject" | "fail",
+  onFail: undefined as undefined | ((e?: unknown) => void),
+}));
 vi.mock("@/lib/device", () => ({
   graphFallback: () => device.reason,
   subscribeGraphFallback: () => () => {},
 }));
-// The real graph is a client-only dynamic chunk (sigma/WebGL); stand it in.
-vi.mock("next/dynamic", () => ({
-  default: () =>
-    function GraphStub() {
-      return <div data-testid="constellation-graph" />;
-    },
-}));
+// The real graph is a client-only dynamic chunk (sigma/WebGL); stand it in with
+// a lazy component, so a rejected import reaches the loader the way it would.
+vi.mock("next/dynamic", async () => {
+  const React = await import("react");
+  function Graph({ onFail }: { onFail?: (e?: unknown) => void }) {
+    device.onFail = onFail;
+    return <div data-testid="constellation-graph" />;
+  }
+  return {
+    default: () =>
+      function GraphStub(props: { onFail?: (e?: unknown) => void }) {
+        const Lazy = React.useMemo(
+          () =>
+            React.lazy(async () => {
+              if (device.graph === "reject") throw new Error("ChunkLoadError: Loading chunk failed");
+              return { default: Graph };
+            }),
+          [],
+        );
+        return (
+          <React.Suspense fallback={null}>
+            <Lazy {...props} />
+          </React.Suspense>
+        );
+      },
+  };
+});
 
 afterEach(() => {
   device.reason = null;
+  device.graph = "ok";
+  device.onFail = undefined;
+  vi.restoreAllMocks();
 });
 
 describe("ConstellationLoader", () => {
-  it("draws the graph on a capable device", () => {
+  it("draws the graph on a capable device", async () => {
     render(<ConstellationLoader data={constellation} />);
-    expect(screen.getByTestId("constellation-graph")).toBeInTheDocument();
+    expect(await screen.findByTestId("constellation-graph")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Roles" })).toBeNull();
   });
 
@@ -40,23 +68,54 @@ describe("ConstellationLoader", () => {
     expect(screen.getByText(why)).toBeInTheDocument();
   });
 
-  it("the user can still switch between list and graph", () => {
+  it("the user can still switch between list and graph", async () => {
     device.reason = "low-end";
     render(<ConstellationLoader data={constellation} />);
     fireEvent.click(screen.getByRole("button", { name: "View as graph" }));
-    expect(screen.getByTestId("constellation-graph")).toBeInTheDocument();
+    expect(await screen.findByTestId("constellation-graph")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "View as list" }));
     expect(screen.queryByTestId("constellation-graph")).toBeNull();
     expect(screen.getByRole("region", { name: "Roles" })).toBeInTheDocument();
   });
 
+  it("the graph's chunk fails to load: the list, with the can't-draw note, not the error page", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {}); // React reports the caught error
+    device.graph = "reject";
+    render(<ConstellationLoader data={constellation} />);
+    expect(await screen.findByRole("region", { name: "Roles" })).toBeInTheDocument();
+    expect(screen.getByText(/can't draw the graph/)).toBeInTheDocument();
+    expect(screen.queryByTestId("constellation-graph")).toBeNull();
+  });
+
+  it("the renderer reports a failure (WebGL refused or lost): the list, with the note", async () => {
+    render(<ConstellationLoader data={constellation} />);
+    await screen.findByTestId("constellation-graph");
+    act(() => device.onFail?.(new Error("webgl context lost")));
+    expect(screen.queryByTestId("constellation-graph")).toBeNull();
+    expect(screen.getByRole("region", { name: "Roles" })).toBeInTheDocument();
+    expect(screen.getByText(/can't draw the graph/)).toBeInTheDocument();
+  });
+
+  it("after a failure the user can try the graph again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    device.graph = "reject";
+    render(<ConstellationLoader data={constellation} />);
+    await screen.findByRole("region", { name: "Roles" });
+    device.graph = "ok";
+    fireEvent.click(screen.getByRole("button", { name: "View as graph" }));
+    expect(await screen.findByTestId("constellation-graph")).toBeInTheDocument();
+    expect(screen.queryByText(/can't draw the graph/)).toBeNull();
+  });
+
   it("shows a legend of the five kinds", () => {
+    device.reason = "low-end"; // list mode: nothing lazy to wait for
     render(<ConstellationLoader data={constellation} />);
     const legend = screen.getByRole("list", { name: "Legend" });
     expect(legend.textContent).toBe("RoleCourseSkillCompanyProject area");
   });
 
   it("footnotes the hidden connections, only when there are some", () => {
+    device.reason = "low-end";
     const { rerender } = render(<ConstellationLoader data={constellation} />);
     expect(screen.getByText("12 smaller connections hidden to protect privacy")).toBeInTheDocument();
     rerender(<ConstellationLoader data={{ ...constellation, hidden_edges: 0 }} />);

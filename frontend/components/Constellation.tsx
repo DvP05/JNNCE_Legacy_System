@@ -63,6 +63,20 @@ function useTheme(): Theme {
   return useSyncExternalStore(subscribeTheme, readTheme, () => "light");
 }
 
+// ---- side panel from lg, bottom sheet below (no matchMedia: assume wide) -------
+
+const WIDE_QUERY = "(min-width: 1024px)";
+function subscribeWide(cb: () => void) {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const mql = window.matchMedia(WIDE_QUERY);
+  mql.addEventListener?.("change", cb);
+  return () => mql.removeEventListener?.("change", cb);
+}
+const readWide = () => typeof window.matchMedia !== "function" || window.matchMedia(WIDE_QUERY).matches;
+const readCoarse = () => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+
+const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
 // ---- graph + layout -----------------------------------------------------------
 
 /**
@@ -89,7 +103,7 @@ function layout(g: Graph<NodeAttrs, EdgeAttrs>) {
       edgeWeightInfluence: 0, // every edge is ≥5 people; weights would only knot the hubs
       gravity: 1,
       scalingRatio: 20,
-      barnesHutOptimize: false,
+      barnesHutOptimize: core.order > 200, // exact forces are cheap at this size
     };
     // Settle the shape, then a short pass with adjustSizes to push discs apart
     // (FA2's recommended order). Fixed counts: the layout always stops.
@@ -165,9 +179,26 @@ export function buildGraph(data: ConstellationResult): Graph<NodeAttrs, EdgeAttr
  * seniors; edges = pairs shared by ≥5. Click/tap a node (or pick it in the
  * search) to focus it and open its panel; Esc, a press outside, an empty-canvas
  * click or Close dismisses. Counts are exactly the API's.
+ *
+ * Focus: opening moves it to the panel heading; closing returns it to the
+ * search box (on touch screens a tap that closes leaves it, so no keyboard pops up).
+ * `onFail` is called if the renderer can't start or its WebGL context is lost;
+ * the loader then shows the list.
  */
-export function Constellation({ data, reducedMotion }: { data: ConstellationResult; reducedMotion: boolean }) {
+export function Constellation({
+  data,
+  reducedMotion,
+  onFail,
+}: {
+  data: ConstellationResult;
+  reducedMotion: boolean;
+  onFail?: (error: unknown) => void;
+}) {
   const theme = useTheme();
+  const wide = useSyncExternalStore(subscribeWide, readWide, () => true);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const failRef = useRef(onFail);
+  failRef.current = onFail;
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<Sigma<NodeAttrs, EdgeAttrs> | null>(null);
@@ -211,12 +242,21 @@ export function Constellation({ data, reducedMotion }: { data: ConstellationResu
     [graph],
   );
 
-  const dismiss = useCallback(() => {
+  /** Close the panel. focus: "search" returns focus to the search box; "pointer" does too, except on touch screens. */
+  const dismiss = useCallback((focus: "search" | "pointer" | "keep" = "keep") => {
     setSelected(null);
     view.current.selected = null;
     view.current.near = new Set();
     sigmaRef.current?.refresh();
+    if (focus === "search" || (focus === "pointer" && !readCoarse())) {
+      rootRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+    }
   }, []);
+
+  // Opening (from the canvas, the search or a connection) moves focus to the panel.
+  useEffect(() => {
+    if (selected) headingRef.current?.focus({ preventScroll: true });
+  }, [selected]);
 
   // The renderer: built once per graph, killed on unmount.
   useEffect(() => {
@@ -228,52 +268,63 @@ export function Constellation({ data, reducedMotion }: { data: ConstellationResu
       v.selected !== null ? id === v.selected || v.near.has(id) : v.found.size === 0 || v.found.has(id);
     const family = getComputedStyle(document.body).fontFamily || "sans-serif";
 
-    const s = new Sigma<NodeAttrs, EdgeAttrs>(graph, el, {
-      settings: {
-        gestureTarget: "shared", // one finger / plain wheel still scroll the page
-        nodePickingPadding: PICK_PAD,
-        itemSizesReference: "screen", // sizes in CSS px, whatever the layout's extent
-        enableCameraRotation: false,
-        enableCameraMouseRotation: false,
-        minCameraRatio: 0.1,
-        maxCameraRatio: 2,
-        stagePadding: 40,
-        minEdgeThickness: 0.8,
-      },
-      styles: {
-        stage: { cursor: "grab" },
-        nodes: {
-          x: { attribute: "x" },
-          y: { attribute: "y" },
-          size: (a, st) => a.size * v.scale + (st.isHovered || a.id === v.selected ? 2 : 0),
-          color: (a) => kindColor(a.kind, v.theme),
-          opacity: (a) => (focusSet() && !inFocus(a.id) ? DIM : 1),
-          label: { attribute: "label" },
-          labelColor: () => tokens[v.theme].ink,
-          labelSize: LABEL_PX,
-          labelFont: `500 ${family}`,
-          labelPosition: (a) => v.shown.get(a.id) ?? "right",
-          labelVisibility: (a, st) => (st.isHovered || v.shown.has(a.id) ? "visible" : "hidden"),
-          backdropVisibility: "hidden", // sigma's default hover backdrop has a blurred shadow (no glow here)
-          zIndex: (a, st) => (st.isHovered || a.id === v.selected ? 2 : inFocus(a.id) ? 1 : 0),
-          cursor: "pointer",
+    // WebGL can still refuse here (GPU blocklist, context limits) even though
+    // the loader's probe passed: report it instead of taking the page down.
+    let s: Sigma<NodeAttrs, EdgeAttrs>;
+    try {
+      s = new Sigma<NodeAttrs, EdgeAttrs>(graph, el, {
+        settings: {
+          gestureTarget: "shared", // one finger / plain wheel still scroll the page
+          nodePickingPadding: PICK_PAD,
+          itemSizesReference: "screen", // sizes in CSS px, whatever the layout's extent
+          enableCameraRotation: false,
+          enableCameraMouseRotation: false,
+          minCameraRatio: 0.1,
+          maxCameraRatio: 2,
+          stagePadding: 40,
+          minEdgeThickness: 0.8,
         },
-        edges: {
-          size: (a) => (v.selected !== null && (a.s === v.selected || a.t === v.selected) ? a.size + 1 : a.size),
-          color: (a) =>
-            v.selected !== null && (a.s === v.selected || a.t === v.selected)
-              ? tokens[v.theme].ink
-              : tokens[v.theme]["ink-muted"],
-          opacity: (a) => {
-            if (v.selected !== null) return a.s === v.selected || a.t === v.selected ? 0.45 : 0.04;
-            if (v.found.size > 0) return v.found.has(a.s) || v.found.has(a.t) ? 0.3 : 0.04;
-            return 0.22;
+        styles: {
+          stage: { cursor: "grab" },
+          nodes: {
+            x: { attribute: "x" },
+            y: { attribute: "y" },
+            size: (a, st) => a.size * v.scale + (st.isHovered || a.id === v.selected ? 2 : 0),
+            color: (a) => kindColor(a.kind, v.theme),
+            opacity: (a) => (focusSet() && !inFocus(a.id) ? DIM : 1),
+            label: { attribute: "label" },
+            labelColor: () => tokens[v.theme].ink,
+            labelSize: LABEL_PX,
+            labelFont: `500 ${family}`,
+            labelPosition: (a) => v.shown.get(a.id) ?? "right",
+            labelVisibility: (a, st) => (st.isHovered || v.shown.has(a.id) ? "visible" : "hidden"),
+            backdropVisibility: "hidden", // sigma's default hover backdrop has a blurred shadow (no glow here)
+            zIndex: (a, st) => (st.isHovered || a.id === v.selected ? 2 : inFocus(a.id) ? 1 : 0),
+            cursor: "pointer",
+          },
+          edges: {
+            size: (a) => (v.selected !== null && (a.s === v.selected || a.t === v.selected) ? a.size + 1 : a.size),
+            color: (a) =>
+              v.selected !== null && (a.s === v.selected || a.t === v.selected)
+                ? tokens[v.theme].ink
+                : tokens[v.theme]["ink-muted"],
+            opacity: (a) => {
+              if (v.selected !== null) return a.s === v.selected || a.t === v.selected ? 0.45 : 0.04;
+              if (v.found.size > 0) return v.found.has(a.s) || v.found.has(a.t) ? 0.3 : 0.04;
+              return 0.22;
+            },
           },
         },
-      },
-    });
+      });
+    } catch (e) {
+      failRef.current?.(e);
+      return;
+    }
+    // A lost context (driver reset, too many contexts) is final for us too.
+    const lost = (e: Event) => failRef.current?.(e);
+    el.addEventListener("webglcontextlost", lost, true);
     s.on("clickNode", ({ node }) => select(node));
-    s.on("clickStage", () => dismiss());
+    s.on("clickStage", () => dismiss("pointer"));
     const fitScale = () => {
       v.scale = Math.min(1, Math.max(0.6, s.getDimensions().width / 760));
     };
@@ -336,6 +387,7 @@ export function Constellation({ data, reducedMotion }: { data: ConstellationResu
     });
     sigmaRef.current = s;
     return () => {
+      el.removeEventListener("webglcontextlost", lost, true);
       s.kill();
       sigmaRef.current = null;
     };
@@ -357,10 +409,14 @@ export function Constellation({ data, reducedMotion }: { data: ConstellationResu
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") dismiss();
+      if (e.key === "Escape") dismiss("search");
     };
     const onDown = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) dismiss();
+      const target = e.target as Element;
+      if (rootRef.current && !rootRef.current.contains(target)) {
+        // A press on another control lets that control take focus.
+        dismiss(target.closest?.(FOCUSABLE) ? "keep" : "pointer");
+      }
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
@@ -377,7 +433,12 @@ export function Constellation({ data, reducedMotion }: { data: ConstellationResu
   };
 
   return (
-    <div ref={rootRef} className="min-w-0 space-y-4" data-testid="constellation-graph">
+    <div
+      ref={rootRef}
+      // Below lg the open sheet covers the bottom half: room to scroll everything above it into view.
+      className={cn("min-w-0 space-y-4", node && "max-lg:pb-[50vh]")}
+      data-testid="constellation-graph"
+    >
       <div className="flex flex-wrap items-end gap-3">
         <div className="relative min-w-0 flex-1 basis-64">
           <Field
@@ -442,13 +503,12 @@ export function Constellation({ data, reducedMotion }: { data: ConstellationResu
             node={node}
             connections={connectionsOf(data, node.id)}
             onSelect={select}
-            onClose={() => {
-              dismiss();
-              rootRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
-            }}
+            onClose={() => dismiss("search")}
+            headingRef={headingRef}
+            dialog={!wide}
             className={cn(
               // Bottom sheet below lg; a side panel beside the graph from lg.
-              "fixed inset-x-0 bottom-0 z-40 max-h-[60vh] overflow-y-auto border-t border-rule bg-card p-4",
+              "fixed inset-x-0 bottom-0 z-40 max-h-[50vh] overflow-y-auto border-t border-rule bg-card p-4",
               "lg:static lg:z-auto lg:max-h-[600px] lg:rounded-lg lg:border lg:p-5",
             )}
           />

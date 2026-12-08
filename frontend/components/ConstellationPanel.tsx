@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type Ref } from "react";
 import { Button } from "@/components/ui/Button";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import type { ConstellationNode } from "@/lib/api";
@@ -12,23 +12,34 @@ const SHOWN = 8;
 /**
  * The selected node: name, kind, people, and the nodes its seniors most often
  * also had (each a button that focuses that node). Roles get "Open role".
+ * `dialog`: the phone bottom sheet (a non-modal dialog named after the node);
+ * otherwise a region beside the graph. The heading takes focus when it opens.
  */
 export function ConstellationPanel({
   node,
   connections,
   onSelect,
   onClose,
+  headingRef,
+  dialog = false,
   className,
 }: {
   node: ConstellationNode;
   connections: Connection[];
   onSelect: (id: string) => void;
   onClose: () => void;
+  headingRef?: Ref<HTMLHeadingElement>;
+  dialog?: boolean;
   className?: string;
 }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} data-testid="constellation-panel" className={cn("min-w-0", className)}>
+    <section
+      role={dialog ? "dialog" : undefined}
+      aria-labelledby={headingId}
+      data-testid="constellation-panel"
+      className={cn("min-w-0", className)}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-2">
           <Eyebrow className="flex items-center gap-2">
@@ -37,7 +48,9 @@ export function ConstellationPanel({
           </Eyebrow>
           <h2
             id={headingId}
-            className="break-words font-display text-2xl font-bold leading-[0.95] tracking-[-0.02em] text-ink"
+            ref={headingRef}
+            tabIndex={-1}
+            className="break-words rounded-sm font-display focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring text-2xl font-bold leading-[0.95] tracking-[-0.02em] text-ink"
           >
             {node.name}
           </h2>

@@ -53,10 +53,12 @@ test("Legacy Constellation: graph, search-to-focus, list", async ({ page }, info
   await page.getByRole("list", { name: "Matches" }).getByRole("button", { name: /^Software Engineer\s*Role/ }).click();
   const panel = page.getByTestId("constellation-panel");
   await expect(panel.getByRole("heading", { name: "Software Engineer" })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Software Engineer" })).toBeFocused();
   await expect(panel.getByText("Seniors here also had:")).toBeVisible();
   await expect(panel.getByRole("link", { name: "Open role" })).toHaveAttribute("href", "/roles/software-engineer");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
+  await expect(search).toBeFocused();
   if (mobile) expect(await scrollWidth(page)).toBeLessThanOrEqual(375);
 
   await page.getByRole("button", { name: "View as list" }).click();

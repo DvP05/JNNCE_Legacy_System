@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState, useSyncExternalStore } from "react";
+import { Component, useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ConstellationList } from "@/components/ConstellationList";
 import { SuppressedNotice } from "@/components/SuppressedNotice";
 import { Button } from "@/components/ui/Button";
@@ -27,6 +27,24 @@ const Constellation = dynamic(() => import("./Constellation").then((m) => m.Cons
   loading: GraphSpace,
 });
 
+/**
+ * Catches whatever the graph throws while rendering, including a chunk that
+ * fails to load (offline, stale deploy), so the route shows the list instead of
+ * its error page.
+ */
+class GraphBoundary extends Component<{ onError: (e: unknown) => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    this.props.onError(error);
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 const WHY: Record<FallbackReason, string> = {
   "low-end": "Showing the list: it's lighter on this device.",
   "no-webgl": "Showing the list: this browser can't draw the graph.",
@@ -39,6 +57,8 @@ type Mode = "graph" | "list";
  * Picks graph or list: the list on low-end devices, without WebGL2, or under
  * prefers-reduced-motion; the user can switch either way. Before hydration the
  * device is unknown, so the graph's space is reserved and nothing is faked.
+ * If the graph fails anyway (chunk won't load, WebGL refused or lost), it falls
+ * back to the list with the "can't draw" note; "View as graph" tries again.
  */
 export function ConstellationLoader({ data }: { data: ConstellationResult }) {
   // "none" = draw the graph; undefined = not known yet (server / first paint).
@@ -49,11 +69,24 @@ export function ConstellationLoader({ data }: { data: ConstellationResult }) {
   );
   const reduceMotion = useReducedMotion();
   const [choice, setChoice] = useState<Mode | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0); // remounts the boundary on a retry
+  const fail = useCallback(() => setFailed(true), []);
 
   if (data.suppressed) return <SuppressedNotice cohortSize={null} kMin={5} />;
 
   const auto: Mode | null = reason === undefined ? null : reason === "none" ? "graph" : "list";
-  const mode = choice ?? auto;
+  const mode = failed ? "list" : (choice ?? auto);
+  const why = failed ? WHY["no-webgl"] : choice === null && reason && reason !== "none" ? WHY[reason] : null;
+  const toggle = () => {
+    if (mode === "list") {
+      setFailed(false);
+      setAttempt((n) => n + 1);
+      setChoice("graph");
+    } else {
+      setChoice("list");
+    }
+  };
   const note = hiddenNote(data.hidden_edges);
 
   return (
@@ -70,19 +103,19 @@ export function ConstellationLoader({ data }: { data: ConstellationResult }) {
             </li>
           ))}
         </ul>
-        <Button variant="secondary" onClick={() => setChoice(mode === "list" ? "graph" : "list")}>
+        <Button variant="secondary" onClick={toggle}>
           {mode === "list" ? "View as graph" : "View as list"}
         </Button>
       </div>
 
-      {mode === "list" && choice === null && reason && reason !== "none" && (
-        <p className="text-sm text-ink-muted">{WHY[reason]}</p>
-      )}
+      {mode === "list" && why && <p className="text-sm text-ink-muted">{why}</p>}
 
       {mode === null ? (
         <GraphSpace />
       ) : mode === "graph" ? (
-        <Constellation data={data} reducedMotion={reduceMotion !== false} />
+        <GraphBoundary key={attempt} onError={fail}>
+          <Constellation data={data} reducedMotion={reduceMotion !== false} onFail={fail} />
+        </GraphBoundary>
       ) : (
         <ConstellationList data={data} />
       )}
