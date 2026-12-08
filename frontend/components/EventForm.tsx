@@ -1,11 +1,20 @@
 "use client";
 
 import type { FormEvent } from "react";
+import { Autocomplete } from "@/components/Autocomplete";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { FormError } from "@/components/ui/FormError";
-import type { EventKind } from "@/lib/api";
+import type { EventKind, SearchKind } from "@/lib/api";
 import { CHANNELS, KIND_LABELS, KINDS, isOutcome, nameLabel, type FormState } from "@/lib/timeline";
+
+/** What the Name / Role field suggests, per kind (the backend's entity kind for it). Others stay plain. */
+const NAME_KINDS: Partial<Record<EventKind, readonly SearchKind[]>> = {
+  course: ["course"],
+  project: ["project_domain"],
+  job: ["role"],
+};
+const COMPANY: readonly SearchKind[] = ["company"];
 
 /** Controlled add/edit form for one timeline entry; shows only the fields the kind allows. */
 export function EventForm({
@@ -26,6 +35,7 @@ export function EventForm({
   onCancel: () => void;
 }) {
   const outcome = isOutcome(form.kind);
+  const nameKinds = NAME_KINDS[form.kind];
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -60,6 +70,17 @@ export function EventForm({
               value={form.title}
               onChange={(e) => onChange({ title: e.target.value })}
             />
+          ) : nameKinds ? (
+            // Suggests the safe vocabulary; anything typed is still accepted.
+            <Autocomplete
+              id="ev_name"
+              label={nameLabel(form.kind)}
+              required
+              kinds={nameKinds}
+              value={form.name}
+              onValueChange={(name) => onChange({ name })}
+              onSelect={(hit) => onChange({ name: hit.name })}
+            />
           ) : (
             <Field
               id="ev_name"
@@ -70,12 +91,14 @@ export function EventForm({
             />
           )}
           {(form.kind === "internship" || form.kind === "job") && (
-            <Field
+            <Autocomplete
               id="ev_org"
               label="Company"
               required
+              kinds={COMPANY}
               value={form.org}
-              onChange={(e) => onChange({ org: e.target.value })}
+              onValueChange={(org) => onChange({ org })}
+              onSelect={(hit) => onChange({ org: hit.name })}
             />
           )}
           {form.kind === "job" && (

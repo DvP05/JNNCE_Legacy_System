@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { MobileNav } from "@/components/MobileNav";
+import { SearchBox } from "@/components/SearchBox";
 import { SignOutButton } from "@/components/SignOutButton";
 import { LiveMeta } from "@/components/ui/LiveMeta";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -26,7 +27,7 @@ export async function SiteHeader() {
   ];
 
   return (
-    <header className="border-b border-rule bg-background">
+    <header className="relative border-b border-rule bg-background">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-4 sm:px-6">
         <Link
           href="/"
@@ -45,8 +46,7 @@ export async function SiteHeader() {
             ))}
           </nav>
 
-          {/* Search box slot — filled by the search task; intentionally empty for now. */}
-          <div id="site-search-slot" data-slot="search" className="contents" />
+          <SearchBox />
 
           <ThemeToggle compact className="hidden md:inline-flex" />
 

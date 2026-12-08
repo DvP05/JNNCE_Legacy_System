@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { Autocomplete } from "@/components/Autocomplete";
 import { TwinsResults } from "@/components/TwinsResults";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -8,7 +9,10 @@ import { Eyebrow } from "@/components/ui/Eyebrow";
 import { Field } from "@/components/ui/Field";
 import { Page } from "@/components/ui/Page";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { ApiError, postTwins, type TwinsResult } from "@/lib/api";
+import { ApiError, postTwins, type SearchKind, type TwinsResult } from "@/lib/api";
+
+// What a senior "looked like" at a semester: these kinds, never roles.
+const TAG_KINDS: readonly SearchKind[] = ["course", "skill", "project_domain", "company"];
 
 export default function TwinsPage() {
   const [semester, setSemester] = useState(5);
@@ -94,14 +98,15 @@ export default function TwinsPage() {
                 ))}
               </Field>
               <div className="min-w-0">
-                <Field
+                <Autocomplete
                   label="Courses, skills, projects"
-                  hint="Type one, press Enter or comma."
+                  hint="Type one, press Enter or comma, or pick a suggestion."
+                  kinds={TAG_KINDS}
                   value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
+                  onValueChange={setDraft}
+                  onSelect={(hit) => addTags(hit.name)}
                   onKeyDown={onKeyDown}
                   placeholder="e.g. Machine Learning"
-                  autoComplete="off"
                   error={fieldError}
                 />
                 {tags.length > 0 && (

@@ -91,3 +91,36 @@ test("no horizontal scroll on phone width", async ({ page }, info) => {
   await searchTwins(page);
   expect(await scrollWidth(page)).toBeLessThanOrEqual(375);
 });
+
+test("header search: suggestions, the results page, and a pick focusing its node", async ({ page }, info) => {
+  const mobile = info.project.name === "mobile";
+  await page.goto("/roles");
+  if (mobile) await page.getByRole("button", { name: "Open search" }).click();
+  const box = page.getByRole("combobox", { name: "Search", exact: true });
+  await box.fill("mach");
+  const option = page.getByRole("listbox", { name: "Suggestions" }).getByRole("option", { name: /^Machine Learning\s*Course/ });
+  await expect(option).toBeVisible();
+  await expect(option).toContainText(/Course · (\d+ seniors|fewer than 5)/);
+  if (mobile) expect(await scrollWidth(page)).toBeLessThanOrEqual(375);
+
+  // Enter without choosing: the grouped results page.
+  await box.press("Enter");
+  await expect(page).toHaveURL(/\/search\?q=mach$/);
+  const courses = page.getByRole("region", { name: "Courses" });
+  await expect(courses.getByRole("link", { name: /Machine Learning/ })).toHaveAttribute(
+    "href",
+    "/explore#node=course:machine-learning",
+  );
+  if (mobile) expect(await scrollWidth(page)).toBeLessThanOrEqual(375);
+
+  // Choosing a suggestion: its Constellation node opens, heading focused.
+  if (mobile) await page.getByRole("button", { name: "Open search" }).click();
+  await box.fill("machine");
+  await expect(option).toBeVisible();
+  await box.press("ArrowDown");
+  await expect(box).toHaveAttribute("aria-activedescendant", /.+/);
+  await option.click();
+  await expect(page).toHaveURL(/\/explore#node=course:machine-learning$/);
+  const panel = page.getByTestId("constellation-panel");
+  await expect(panel.getByRole("heading", { name: "Machine Learning" })).toBeFocused({ timeout: 20_000 });
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Component, useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ConstellationList } from "@/components/ConstellationList";
 import { SuppressedNotice } from "@/components/SuppressedNotice";
 import { Button } from "@/components/ui/Button";
@@ -9,6 +9,7 @@ import type { ConstellationResult } from "@/lib/api";
 import { GRAPH_HEIGHT, hiddenNote, KIND_BG, KIND_LABEL, KINDS } from "@/lib/constellation";
 import { graphFallback, subscribeGraphFallback, type FallbackReason } from "@/lib/device";
 import { useReducedMotion } from "@/lib/motion";
+import { nodeFromHash } from "@/lib/search";
 import { cn } from "@/lib/utils";
 
 /** The space the graph takes (search row + canvas), held while its chunk loads: no loader, no shift. */
@@ -72,6 +73,14 @@ export function ConstellationLoader({ data }: { data: ConstellationResult }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0); // remounts the boundary on a retry
   const fail = useCallback(() => setFailed(true), []);
+  // #node=<kind>:<key> (from search): focus that node, on load and on every hashchange.
+  const [focus, setFocus] = useState<{ id: string | null; n: number }>({ id: null, n: 0 });
+  useEffect(() => {
+    const read = () => setFocus((f) => ({ id: nodeFromHash(window.location.hash), n: f.n + 1 }));
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
 
   if (data.suppressed) return <SuppressedNotice cohortSize={null} kMin={5} />;
 
@@ -88,6 +97,7 @@ export function ConstellationLoader({ data }: { data: ConstellationResult }) {
     }
   };
   const note = hiddenNote(data.hidden_edges);
+  const missing = focus.id !== null && !data.nodes.some((n) => n.id === focus.id);
 
   return (
     <div className="min-w-0 space-y-6">
@@ -109,15 +119,26 @@ export function ConstellationLoader({ data }: { data: ConstellationResult }) {
       </div>
 
       {mode === "list" && why && <p className="text-sm text-ink-muted">{why}</p>}
+      {missing && (
+        <p className="text-sm text-ink-muted">
+          That one isn&apos;t in the constellation: fewer than 5 seniors share it.
+        </p>
+      )}
 
       {mode === null ? (
         <GraphSpace />
       ) : mode === "graph" ? (
         <GraphBoundary key={attempt} onError={fail}>
-          <Constellation data={data} reducedMotion={reduceMotion !== false} onFail={fail} />
+          <Constellation
+            data={data}
+            reducedMotion={reduceMotion !== false}
+            onFail={fail}
+            focusId={focus.id}
+            focusNonce={focus.n}
+          />
         </GraphBoundary>
       ) : (
-        <ConstellationList data={data} />
+        <ConstellationList data={data} focusId={focus.id} focusNonce={focus.n} />
       )}
 
       {note && <p className="text-sm text-ink-muted">{note}</p>}

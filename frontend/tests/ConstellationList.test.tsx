@@ -65,6 +65,15 @@ describe("ConstellationList", () => {
     const skill = screen.getByTestId("constellation-item-skill:sql");
     expect(within(skill).queryByRole("link", { name: /Open role/ })).toBeNull();
   });
+
+  it("focuses the entry named by focusId (from #node=)", () => {
+    const { rerender } = render(<ConstellationList data={constellation} focusId="skill:sql" />);
+    expect(screen.getByTestId("constellation-item-skill:sql")).toHaveFocus();
+    rerender(<ConstellationList data={constellation} focusId="course:dbms" />);
+    expect(screen.getByTestId("constellation-item-course:dbms")).toHaveFocus();
+    rerender(<ConstellationList data={constellation} focusId="course:not-here" />);
+    expect(screen.getByTestId("constellation-item-course:dbms")).toHaveFocus();
+  });
 });
 
 describe("ConstellationPanel", () => {

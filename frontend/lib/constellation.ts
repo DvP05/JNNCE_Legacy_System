@@ -1,25 +1,10 @@
 // Pure helpers for the Legacy Constellation (no sigma here: this module is
 // shared by the list, the panel and the graph). Counts are only ever the API's.
 import type { ConstellationKind, ConstellationNode, ConstellationResult } from "@/lib/api";
+import { KIND_BG, KIND_LABEL, KIND_PLURAL, KINDS } from "@/lib/kinds";
 import { tokens, type Theme } from "@/lib/tokens";
 
-export const KINDS: readonly ConstellationKind[] = ["role", "course", "skill", "company", "project_domain"];
-
-export const KIND_LABEL: Record<ConstellationKind, string> = {
-  role: "Role",
-  course: "Course",
-  skill: "Skill",
-  company: "Company",
-  project_domain: "Project area",
-};
-
-export const KIND_PLURAL: Record<ConstellationKind, string> = {
-  role: "Roles",
-  course: "Courses",
-  skill: "Skills",
-  company: "Companies",
-  project_domain: "Project areas",
-};
+export { KIND_BG, KIND_LABEL, KIND_PLURAL, KINDS };
 
 // Chart palette (/.ux-profile.md): maroon = roles, path orange = courses,
 // teal = skills, violet = companies, ochre = project areas. Light values are
@@ -32,15 +17,6 @@ const KIND_TOKEN = {
   company: "chart-4",
   project_domain: "chart-5",
 } as const satisfies Record<ConstellationKind, keyof (typeof tokens)["light"]>;
-
-/** Swatch classes (full strings so Tailwind sees them; they switch in dark mode). */
-export const KIND_BG: Record<ConstellationKind, string> = {
-  role: "bg-chart-2",
-  course: "bg-chart-1",
-  skill: "bg-chart-3",
-  company: "bg-chart-4",
-  project_domain: "bg-chart-5",
-};
 
 export function kindColor(kind: ConstellationKind, theme: Theme): string {
   return tokens[theme][KIND_TOKEN[kind]];

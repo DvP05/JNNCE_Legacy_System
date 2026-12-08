@@ -1,7 +1,7 @@
 import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-const control =
+export const control =
   "mt-1.5 block w-full min-h-11 rounded-md border border-input bg-card px-3 py-2 text-base text-ink " +
   "placeholder:text-ink-muted transition-colors duration-150 motion-reduce:transition-none " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring " +

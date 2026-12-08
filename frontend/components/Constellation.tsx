@@ -189,10 +189,15 @@ export function Constellation({
   data,
   reducedMotion,
   onFail,
+  focusId = null,
+  focusNonce = 0,
 }: {
   data: ConstellationResult;
   reducedMotion: boolean;
   onFail?: (error: unknown) => void;
+  /** A node to open on arrival (/explore#node=…); focusNonce asks again for the same one. */
+  focusId?: string | null;
+  focusNonce?: number;
 }) {
   const theme = useTheme();
   const wide = useSyncExternalStore(subscribeWide, readWide, () => true);
@@ -392,6 +397,11 @@ export function Constellation({
       sigmaRef.current = null;
     };
   }, [graph, select, dismiss]);
+
+  // #node= from search: open that node the way a click would (after the renderer exists).
+  useEffect(() => {
+    if (focusId && byId.has(focusId)) select(focusId);
+  }, [focusId, focusNonce, byId, select]);
 
   // Theme switch: re-evaluate colours.
   useEffect(() => {

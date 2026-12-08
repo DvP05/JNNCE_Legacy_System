@@ -9,6 +9,7 @@ const device = vi.hoisted(() => ({
   // How the stand-in graph behaves: draws, its chunk fails to load, or the renderer reports a failure.
   graph: "ok" as "ok" | "reject" | "fail",
   onFail: undefined as undefined | ((e?: unknown) => void),
+  focusId: undefined as string | null | undefined,
 }));
 vi.mock("@/lib/device", () => ({
   graphFallback: () => device.reason,
@@ -18,13 +19,14 @@ vi.mock("@/lib/device", () => ({
 // a lazy component, so a rejected import reaches the loader the way it would.
 vi.mock("next/dynamic", async () => {
   const React = await import("react");
-  function Graph({ onFail }: { onFail?: (e?: unknown) => void }) {
+  function Graph({ onFail, focusId }: { onFail?: (e?: unknown) => void; focusId?: string | null }) {
     device.onFail = onFail;
+    device.focusId = focusId;
     return <div data-testid="constellation-graph" />;
   }
   return {
     default: () =>
-      function GraphStub(props: { onFail?: (e?: unknown) => void }) {
+      function GraphStub(props: { onFail?: (e?: unknown) => void; focusId?: string | null }) {
         const Lazy = React.useMemo(
           () =>
             React.lazy(async () => {
@@ -46,6 +48,8 @@ afterEach(() => {
   device.reason = null;
   device.graph = "ok";
   device.onFail = undefined;
+  device.focusId = undefined;
+  window.history.replaceState(null, "", "/");
   vi.restoreAllMocks();
 });
 
@@ -127,5 +131,34 @@ describe("ConstellationLoader", () => {
     expect(screen.getByRole("heading", { name: "Patterns held back." })).toBeInTheDocument();
     expect(screen.queryByTestId("constellation-graph")).toBeNull();
     expect(screen.queryByRole("button", { name: /View as/ })).toBeNull();
+  });
+
+  describe("#node= from search", () => {
+    it("graph mode: hands the node to the graph, and follows hash changes", async () => {
+      window.history.replaceState(null, "", "/explore#node=skill:python");
+      render(<ConstellationLoader data={constellation} />);
+      await screen.findByTestId("constellation-graph");
+      expect(device.focusId).toBe("skill:python");
+      act(() => {
+        window.history.replaceState(null, "", "/explore#node=course:dbms");
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      expect(device.focusId).toBe("course:dbms");
+    });
+
+    it("list mode: scrolls to and focuses that entry", () => {
+      device.reason = "low-end";
+      window.history.replaceState(null, "", "/explore#node=company:infosys");
+      render(<ConstellationLoader data={constellation} />);
+      expect(screen.getByTestId("constellation-item-company:infosys")).toHaveFocus();
+    });
+
+    it("a node that isn't in the constellation: a quiet note, nothing else", () => {
+      device.reason = "low-end";
+      window.history.replaceState(null, "", "/explore#node=skill:cobol");
+      render(<ConstellationLoader data={constellation} />);
+      expect(screen.getByText(/isn't in the constellation/)).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Roles" })).toBeInTheDocument();
+    });
   });
 });

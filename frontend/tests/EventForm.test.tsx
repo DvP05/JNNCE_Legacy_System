@@ -1,7 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventForm } from "@/components/EventForm";
 import { EMPTY_FORM, type FormState } from "@/lib/timeline";
+
+const search = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), search }));
 
 function setup(
   over: Partial<FormState> = {},
@@ -81,5 +84,47 @@ describe("EventForm", () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toHaveTextContent("name must contain letters or digits");
     expect(screen.getByRole("button", { name: "Add to timeline" })).toBeDisabled();
+  });
+
+  describe("suggestions from the safe vocabulary", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      ["course", "Name", ["course"]],
+      ["project", "Name", ["project_domain"]],
+      ["job", "Role", ["role"]],
+      ["job", "Company", ["company"]],
+      ["internship", "Company", ["company"]],
+    ] as const)("%s: %s suggests %j", async (kind, label, kinds) => {
+      vi.useFakeTimers();
+      search.mockReset().mockResolvedValue([]);
+      setup({ kind });
+      const box = screen.getByRole("combobox", { name: label });
+      fireEvent.change(box, { target: { value: "ma" } });
+      await act(async () => vi.advanceTimersByTime(200));
+      expect(search.mock.calls[0][1]).toMatchObject({ kinds });
+    });
+
+    it("free-text fields stay plain where there is no vocabulary to suggest", () => {
+      setup({ kind: "honor" });
+      expect(screen.queryByRole("combobox", { name: "Name" })).toBeNull();
+      expect(screen.getByLabelText("Name")).toBeRequired();
+    });
+
+    it("picking a suggestion fills the field; typed text is still accepted", async () => {
+      vi.useFakeTimers();
+      search.mockReset().mockResolvedValue([
+        { kind: "course", key: "machine-learning", name: "Machine Learning", people: 23, href: null },
+      ]);
+      const { onChange } = setup();
+      const box = screen.getByRole("combobox", { name: "Name" });
+      expect(box).toBeRequired();
+      fireEvent.change(box, { target: { value: "mach" } });
+      expect(onChange).toHaveBeenLastCalledWith({ name: "mach" });
+      await act(async () => vi.advanceTimersByTime(200));
+      await act(async () => {});
+      fireEvent.click(screen.getByRole("option", { name: /Machine Learning/ }));
+      expect(onChange).toHaveBeenLastCalledWith({ name: "Machine Learning" });
+    });
   });
 });

@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import type { ConstellationResult } from "@/lib/api";
 import { connectionsOf, groupByKind, KIND_BG, KIND_PLURAL } from "@/lib/constellation";
 import { cn } from "@/lib/utils";
@@ -9,8 +12,27 @@ const SHOWN = 5;
  * The Constellation as text: one section per kind, each node with its people
  * and the nodes its seniors most often also had. The fallback on low-end / no
  * WebGL / reduced-motion devices, and always available via "View as list".
+ * `focusId` (from /explore#node=) scrolls to and focuses that entry; `focusNonce`
+ * asks again for the same one.
  */
-export function ConstellationList({ data }: { data: ConstellationResult }) {
+export function ConstellationList({
+  data,
+  focusId = null,
+  focusNonce = 0,
+}: {
+  data: ConstellationResult;
+  focusId?: string | null;
+  focusNonce?: number;
+}) {
+  const items = useRef(new Map<string, HTMLLIElement>());
+
+  useEffect(() => {
+    const el = focusId ? items.current.get(focusId) : undefined;
+    if (!el) return;
+    el.scrollIntoView?.({ block: "center" });
+    el.focus({ preventScroll: true });
+  }, [focusId, focusNonce]);
+
   return (
     <div className="min-w-0 space-y-12" data-testid="constellation-list">
       {groupByKind(data.nodes).map(([kind, nodes]) => {
@@ -30,8 +52,17 @@ export function ConstellationList({ data }: { data: ConstellationResult }) {
                 return (
                   <li
                     key={n.id}
+                    ref={(el) => {
+                      if (el) items.current.set(n.id, el);
+                      else items.current.delete(n.id);
+                    }}
                     data-testid={`constellation-item-${n.id}`}
-                    className="min-w-0 rounded-lg border border-rule bg-card p-4"
+                    tabIndex={n.id === focusId ? -1 : undefined}
+                    className={cn(
+                      "min-w-0 scroll-mt-6 rounded-lg border bg-card p-4",
+                      "focus:outline-2 focus:outline-offset-2 focus:outline-ring",
+                      n.id === focusId ? "border-ink" : "border-rule",
+                    )}
                   >
                     <div className="flex items-baseline justify-between gap-3">
                       <h3 className="min-w-0 break-words font-medium text-ink">{n.name}</h3>
