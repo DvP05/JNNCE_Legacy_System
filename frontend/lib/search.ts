@@ -28,3 +28,9 @@ export function nodeFromHash(hash: string): string | null {
     return null;
   }
 }
+
+/** A search term for a Constellation node id ("<kind>:<key>"): its key with dashes and underscores as spaces, or null. */
+export function nodeKeyQuery(id: string): string | null {
+  const key = id.slice(id.indexOf(":") + 1).replace(/[-_]+/g, " ").trim();
+  return key.length >= MIN_QUERY ? key : null;
+}

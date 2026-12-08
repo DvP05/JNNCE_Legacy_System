@@ -116,15 +116,20 @@ export function Autocomplete({
   const kindsRef = useRef(kinds);
   kindsRef.current = kinds;
 
-  /** Drop any pending or in-flight request and close the list. */
-  const cancel = useCallback(() => {
+  /** Drop any pending or in-flight request (its late answer is ignored). The list is left as it is. */
+  const abort = useCallback(() => {
     clearTimeout(timer.current);
     inflight.current?.abort();
     inflight.current = null;
     seq.current += 1;
+  }, []);
+
+  /** abort(), and close the list. */
+  const cancel = useCallback(() => {
+    abort();
     setOpen(false);
     setActive(-1);
-  }, []);
+  }, [abort]);
 
   useEffect(() => () => {
     clearTimeout(timer.current);
@@ -141,9 +146,15 @@ export function Autocomplete({
   }, [value, cancel]);
 
   function schedule(text: string) {
-    cancel();
     const q = text.trim();
-    if (q.length < MIN_QUERY) return;
+    // Below the minimum nothing will be asked: close. Otherwise the list stays as it is
+    // (the previous results) until the new answer lands, so it doesn't flicker while typing.
+    if (q.length < MIN_QUERY) {
+      cancel();
+      return;
+    }
+    abort();
+    setActive(-1); // an old option must not be picked by Enter on stale results
     const n = seq.current;
     timer.current = setTimeout(() => {
       const ctl = new AbortController();
@@ -166,6 +177,8 @@ export function Autocomplete({
           if (n !== seq.current) return;
           setHits([]);
           setOpen(false);
+          setActive(-1);
+          setStatus("");
         },
       );
     }, DEBOUNCE_MS);
@@ -187,11 +200,16 @@ export function Autocomplete({
     switch (e.key) {
       case "ArrowDown":
         if (n === 0) break;
-        e.preventDefault();
         if (!open) {
+          // Only reopen results that answer what's typed now, not an earlier query.
+          if (query !== value.trim()) break;
+          e.preventDefault();
           setOpen(true);
           setActive(0);
-        } else setActive((a) => (a + 1) % n);
+          return;
+        }
+        e.preventDefault();
+        setActive((a) => (a + 1) % n);
         return;
       case "ArrowUp":
         if (!open || n === 0) break;

@@ -1,23 +1,14 @@
 // Pure helpers for the Legacy Constellation (no sigma here: this module is
 // shared by the list, the panel and the graph). Counts are only ever the API's.
 import type { ConstellationKind, ConstellationNode, ConstellationResult } from "@/lib/api";
-import { KIND_BG, KIND_LABEL, KIND_PLURAL, KINDS } from "@/lib/kinds";
+import { KIND_BG, KIND_LABEL, KIND_PLURAL, KIND_TOKEN, KINDS } from "@/lib/kinds";
 import { tokens, type Theme } from "@/lib/tokens";
 
 export { KIND_BG, KIND_LABEL, KIND_PLURAL, KINDS };
 
-// Chart palette (/.ux-profile.md): maroon = roles, path orange = courses,
-// teal = skills, violet = companies, ochre = project areas. Light values are
+// Kind -> chart token lives in lib/kinds.ts (KIND_TOKEN). Light values are
 // exactly #8A1C2B #E4572E #2F7D79 #6C4AB6 #B7791F; dark uses the AA-checked
 // dark chart tokens (npm run check:contrast covers both on paper and card).
-const KIND_TOKEN = {
-  role: "chart-2",
-  course: "chart-1",
-  skill: "chart-3",
-  company: "chart-4",
-  project_domain: "chart-5",
-} as const satisfies Record<ConstellationKind, keyof (typeof tokens)["light"]>;
-
 export function kindColor(kind: ConstellationKind, theme: Theme): string {
   return tokens[theme][KIND_TOKEN[kind]];
 }

@@ -91,13 +91,24 @@ describe("ConstellationLoader", () => {
     expect(await screen.findByTestId("constellation-graph")).toBeInTheDocument();
   });
 
-  it("the graph's chunk fails to load: the list, with the can't-draw note, not the error page", async () => {
+  it("the graph's chunk fails to load: the list and a reload offer, not the error page", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {}); // React reports the caught error
     device.graph = "reject";
     render(<ConstellationLoader data={constellation} />);
     expect(await screen.findByRole("region", { name: "Roles" })).toBeInTheDocument();
-    expect(screen.getByText(/can't draw the graph/)).toBeInTheDocument();
+    expect(screen.getByText(/the graph didn't load/)).toBeInTheDocument();
     expect(screen.queryByTestId("constellation-graph")).toBeNull();
+    // a retry can't work (the rejected import is cached), so the button reloads the page
+    expect(screen.queryByRole("button", { name: "View as graph" })).toBeNull();
+    const reload = vi.fn();
+    const real = window.location;
+    Object.defineProperty(window, "location", { configurable: true, value: { ...real, reload } });
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Reload the page" }));
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: real });
+    }
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("the renderer reports a failure (WebGL refused or lost): the list, with the note", async () => {
@@ -109,12 +120,11 @@ describe("ConstellationLoader", () => {
     expect(screen.getByText(/can't draw the graph/)).toBeInTheDocument();
   });
 
-  it("after a failure the user can try the graph again", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    device.graph = "reject";
+  it("after a renderer failure the user can try the graph again", async () => {
     render(<ConstellationLoader data={constellation} />);
+    await screen.findByTestId("constellation-graph");
+    act(() => device.onFail?.(new Error("webgl context lost")));
     await screen.findByRole("region", { name: "Roles" });
-    device.graph = "ok";
     fireEvent.click(screen.getByRole("button", { name: "View as graph" }));
     expect(await screen.findByTestId("constellation-graph")).toBeInTheDocument();
     expect(screen.queryByText(/can't draw the graph/)).toBeNull();
@@ -162,11 +172,17 @@ describe("ConstellationLoader", () => {
       expect(screen.getByTestId("constellation-item-company:infosys")).toHaveFocus();
     });
 
-    it("a node that isn't in the constellation: a quiet note, nothing else", () => {
+    it("a node that isn't drawn: an honest note with a search link, nothing else", () => {
       device.reason = "low-end";
-      window.history.replaceState(null, "", "/explore#node=skill:cobol");
+      window.history.replaceState(null, "", "/explore#node=skill:cobol-legacy%26x");
       render(<ConstellationLoader data={constellation} />);
-      expect(screen.getByText(/isn't in the constellation/)).toBeInTheDocument();
+      expect(screen.getByText(/isn't drawn here/)).toBeInTheDocument();
+      expect(screen.getByText(/120 most-shared names/)).toBeInTheDocument();
+      expect(screen.queryByText(/fewer than 5/)).toBeNull();
+      expect(screen.getByRole("link", { name: "Search for it" })).toHaveAttribute(
+        "href",
+        "/search?q=cobol%20legacy%26x",
+      );
       expect(screen.getByRole("region", { name: "Roles" })).toBeInTheDocument();
     });
   });

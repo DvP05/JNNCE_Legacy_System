@@ -9,7 +9,7 @@ import type { ConstellationResult } from "@/lib/api";
 import { GRAPH_HEIGHT, hiddenNote, KIND_BG, KIND_LABEL, KINDS } from "@/lib/constellation";
 import { graphFallback, subscribeGraphFallback, type FallbackReason } from "@/lib/device";
 import { useReducedMotion } from "@/lib/motion";
-import { nodeFromHash } from "@/lib/search";
+import { nodeFromHash, nodeKeyQuery } from "@/lib/search";
 import { cn } from "@/lib/utils";
 
 /** The space the graph takes (search row + canvas), held while its chunk loads: no loader, no shift. */
@@ -52,14 +52,20 @@ const WHY: Record<FallbackReason, string> = {
   "reduced-motion": "Showing the list because your device asks for reduced motion.",
 };
 
+const CHUNK_WHY = "Showing the list: the graph didn't load. Reload the page to try again.";
+
 type Mode = "graph" | "list";
+// Why the graph isn't drawn after trying: "chunk" = its code failed to load (a retry can't
+// help: the rejected import is cached, so only a reload does); "render" = WebGL refused or lost.
+type Failure = "chunk" | "render";
 
 /**
  * Picks graph or list: the list on low-end devices, without WebGL2, or under
  * prefers-reduced-motion; the user can switch either way. Before hydration the
  * device is unknown, so the graph's space is reserved and nothing is faked.
  * If the graph fails anyway (chunk won't load, WebGL refused or lost), it falls
- * back to the list with the "can't draw" note; "View as graph" tries again.
+ * back to the list with a note; "View as graph" tries again after a WebGL failure,
+ * and "Reload the page" is offered when the chunk itself didn't load.
  */
 export function ConstellationLoader({ data, initialMode }: { data: ConstellationResult; initialMode?: Mode }) {
   // "none" = draw the graph; undefined = not known yet (server / first paint).
@@ -71,9 +77,10 @@ export function ConstellationLoader({ data, initialMode }: { data: Constellation
   const reduceMotion = useReducedMotion();
   // ?view=list (initialMode) starts as the list, as if the user had chosen it; the toggle still works.
   const [choice, setChoice] = useState<Mode | null>(initialMode ?? null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<Failure | null>(null);
   const [attempt, setAttempt] = useState(0); // remounts the boundary on a retry
-  const fail = useCallback(() => setFailed(true), []);
+  const fail = useCallback(() => setFailed("render"), []);
+  const chunkFail = useCallback(() => setFailed("chunk"), []);
   // #node=<kind>:<key> (from search): focus that node, on load and on every hashchange.
   const [focus, setFocus] = useState<{ id: string | null; n: number }>({ id: null, n: 0 });
   useEffect(() => {
@@ -87,10 +94,12 @@ export function ConstellationLoader({ data, initialMode }: { data: Constellation
 
   const auto: Mode | null = reason === undefined ? null : reason === "none" ? "graph" : "list";
   const mode = failed ? "list" : (choice ?? auto);
-  const why = failed ? WHY["no-webgl"] : choice === null && reason && reason !== "none" ? WHY[reason] : null;
+  const why = failed === "chunk" ? CHUNK_WHY : failed ? WHY["no-webgl"] : choice === null && reason && reason !== "none" ? WHY[reason] : null;
   const toggle = () => {
-    if (mode === "list") {
-      setFailed(false);
+    if (failed === "chunk") {
+      window.location.reload();
+    } else if (mode === "list") {
+      setFailed(null);
       setAttempt((n) => n + 1);
       setChoice("graph");
     } else {
@@ -99,6 +108,7 @@ export function ConstellationLoader({ data, initialMode }: { data: Constellation
   };
   const note = hiddenNote(data.hidden_edges);
   const missing = focus.id !== null && !data.nodes.some((n) => n.id === focus.id);
+  const missingQuery = missing && focus.id ? nodeKeyQuery(focus.id) : null;
 
   return (
     <div className="min-w-0 space-y-6">
@@ -115,21 +125,30 @@ export function ConstellationLoader({ data, initialMode }: { data: Constellation
           ))}
         </ul>
         <Button variant="secondary" onClick={toggle}>
-          {mode === "list" ? "View as graph" : "View as list"}
+          {failed === "chunk" ? "Reload the page" : mode === "list" ? "View as graph" : "View as list"}
         </Button>
       </div>
 
       {mode === "list" && why && <p className="text-sm text-ink-muted">{why}</p>}
       {missing && (
         <p className="text-sm text-ink-muted">
-          That one isn&apos;t in the constellation: fewer than 5 seniors share it.
+          This name isn&apos;t drawn here — the Constellation shows the 120 most-shared names.
+          {missingQuery && (
+            <>
+              {" "}
+              <a href={`/search?q=${encodeURIComponent(missingQuery)}`} className="font-medium text-ink underline underline-offset-2">
+                Search for it
+              </a>
+              .
+            </>
+          )}
         </p>
       )}
 
       {mode === null ? (
         <GraphSpace />
       ) : mode === "graph" ? (
-        <GraphBoundary key={attempt} onError={fail}>
+        <GraphBoundary key={attempt} onError={chunkFail}>
           <Constellation
             data={data}
             reducedMotion={reduceMotion !== false}

@@ -42,6 +42,7 @@ Each counted graduate contributes one path of three stages: (1) the project area
 - Nodes are safe-vocabulary roles, courses, skills, companies and project areas that at least 5 counted people share.
 - A line (edge) joins two nodes only if at least 5 counted people had both. Edges below 5 are withheld; `hidden_edges` reports only how many, as an integer, never which.
 - At most 120 nodes and 360 edges are drawn (nodes are capped first; ties broken by name).
+- Counts are cached in-process for up to 60 seconds, so a person who was erased or no longer counts can remain in Constellation counts for up to 60 s.
 
 ## Search (header box, `/search`, form suggestions)
 

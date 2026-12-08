@@ -139,6 +139,7 @@ export function ExplainerForm({
               <p className="mt-3 whitespace-pre-wrap break-words text-sm text-ink">{x.body}</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <InlineConfirm
+                  subject={x.role_name}
                   armed={armed === x.id}
                   onArm={() => setArmed(x.id)}
                   onCancel={() => setArmed(null)}

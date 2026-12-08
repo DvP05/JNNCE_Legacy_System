@@ -172,4 +172,62 @@ describe("Autocomplete", () => {
     await settle();
     expect(screen.queryByRole("listbox")).toBeNull();
   });
+
+  it("keeps the previous results open while typing, until the new answer lands", async () => {
+    render(<Harness />);
+    type("mach");
+    await settle();
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    search.mockResolvedValueOnce([MLE]);
+    type("machi");
+    // before the debounce fires and after: still open with the old list
+    expect(input()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(input()).toHaveAttribute("aria-expanded", "true");
+    await act(async () => {});
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(input()).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("typing no longer lets Enter pick an option of the previous results", async () => {
+    const onSelect = vi.fn();
+    render(<Harness onSelect={onSelect} />);
+    type("mach");
+    await settle();
+    fireEvent.keyDown(input(), { key: "ArrowDown" });
+    type("machi");
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("ArrowDown on a closed list reopens only results for the current text", async () => {
+    render(<Harness />);
+    type("mach");
+    await settle();
+    fireEvent.keyDown(input(), { key: "Escape" });
+    fireEvent.keyDown(input(), { key: "ArrowDown" });
+    expect(input()).toHaveAttribute("aria-expanded", "true"); // same text: reopens
+
+    fireEvent.keyDown(input(), { key: "Escape" });
+    search.mockImplementationOnce(() => new Promise(() => {})); // the new answer hasn't landed
+    type("machi");
+    fireEvent.keyDown(input(), { key: "ArrowDown" });
+    expect(input()).toHaveAttribute("aria-expanded", "false"); // old hits are for "mach"
+  });
+
+  it("a rejected request clears the earlier status text", async () => {
+    const { container } = render(<Harness />);
+    const live = () => container.querySelector("[aria-live]")!.textContent;
+    type("mach");
+    await settle();
+    expect(live()).toMatch(/2 suggestions/);
+    search.mockRejectedValueOnce(new Error("offline"));
+    type("machi");
+    await settle();
+    expect(live()).toBe("");
+    expect(input()).toHaveAttribute("aria-expanded", "false");
+  });
 });

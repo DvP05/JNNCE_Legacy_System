@@ -103,21 +103,24 @@ describe("ExplainerForm", () => {
     expect(screen.getByText("Pending review")).toBeInTheDocument();
     expect(screen.getByText("Published")).toBeInTheDocument();
     expect(screen.getByText("Not published")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[1]);
+    // each note's button is named for its role, so a list of notes isn't a row of identical "Delete"s
+    const del = screen.getAllByRole("button", { name: "Delete Backend Engineer" });
+    expect(del).toHaveLength(3);
+    fireEvent.click(del[1]);
     expect(deleteExplainer).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete Backend Engineer" }));
     await waitFor(() => expect(deleteExplainer).toHaveBeenCalledWith(2));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
   it("a published note's delete needs an inline confirm and can be cancelled", () => {
     render(<ExplainerForm roles={roles} mine={[mine(2, "published")]} />);
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    const confirm = screen.getByRole("button", { name: "Confirm delete" });
+    fireEvent.click(screen.getByRole("button", { name: "Delete Backend Engineer" }));
+    const confirm = screen.getByRole("button", { name: "Confirm delete Backend Engineer" });
     expect(confirm).toHaveFocus();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel deleting Backend Engineer" }));
     expect(deleteExplainer).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Confirm delete" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Delete Backend Engineer" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Confirm delete/ })).toBeNull();
   });
 });

@@ -20,6 +20,17 @@ export const KIND_PLURAL: Record<ConstellationKind, string> = {
   project_domain: "Project areas",
 };
 
+// Chart palette (/.ux-profile.md): maroon = roles, path orange = courses, teal = skills,
+// violet = companies, ochre = project areas. The one kind -> chart token map; the swatch
+// classes and the graph's colours (lib/constellation.ts, which adds the hex values) both derive from it.
+export const KIND_TOKEN = {
+  role: "chart-2",
+  course: "chart-1",
+  skill: "chart-3",
+  company: "chart-4",
+  project_domain: "chart-5",
+} as const satisfies Record<ConstellationKind, string>;
+
 /** Swatch classes (full strings so Tailwind sees them; they switch in dark mode). */
 export const KIND_BG: Record<ConstellationKind, string> = {
   role: "bg-chart-2",
