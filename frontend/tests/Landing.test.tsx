@@ -81,7 +81,15 @@ describe("Landing — The Legacy Ledger", () => {
   });
 
   it("never publishes a population total (RC5)", async () => {
-    await renderHome();
+    // The footer shows the local time; freeze it so its digits can't collide with the forbidden 19.
+    // Only Date is faked: timers stay real so the async render isn't disturbed.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T08:07:00"));
+    try {
+      await renderHome();
+    } finally {
+      vi.useRealTimers();
+    }
     // 12 + 7 = 19 counted seniors across listed roles must not appear anywhere.
     expect(document.body.textContent).not.toMatch(/\b19\b/);
   });
