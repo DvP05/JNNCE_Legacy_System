@@ -2,12 +2,14 @@
 
 import { sankey, type SankeyLink, type SankeyNode } from "d3-sankey";
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type RefObject,
 } from "react";
 import { RiverTable, STAGE_NAMES } from "@/components/RiverTable";
@@ -38,6 +40,8 @@ const CHAR = 0.6; // conservative average glyph width, in em
 const LINE = 20; // label row height (vertical layout)
 const FLOW = 180; // ribbon length between stage bars (vertical layout)
 const GAP = 8; // min space between two labels
+const MIN_FLOW_H = 220; // breadth left for the flows themselves (horizontal)
+const MIN_FLOW_V = 100; // … (vertical, where breadth is the phone's width)
 const WIDE_QUERY = "(min-width: 768px)";
 
 type Orientation = "horizontal" | "vertical";
@@ -93,6 +97,20 @@ function useWidth(ref: RefObject<HTMLDivElement | null>) {
 
 // ---- layout ------------------------------------------------------------------
 
+const perStageMax = (data: RiverResult) =>
+  Math.max(1, ...[1, 2, 3].map((s) => data.nodes.filter((n) => n.stage === s).length));
+
+/**
+ * Breadth that lets d3-sankey keep the full HIT padding between `perStage`
+ * nodes (it shrinks padding to span/(n-1) when the span is short), plus room
+ * for the flows. The layout grows instead of squeezing tap targets.
+ */
+const breadthFor = (perStage: number, minFlow: number) => (perStage - 1) * PAD + 2 * EDGE + minFlow;
+
+/** Pre-hydration height estimates (px) for the reserved space. */
+const VERTICAL_H_ESTIMATE = 8 + LINE + 3 * NODE_W + 2 * FLOW + LINE + 8 + 8;
+const horizontalHeight = (perStage: number) => Math.max(300, breadthFor(perStage, MIN_FLOW_H));
+
 type Geometry = {
   w: number;
   h: number;
@@ -121,8 +139,11 @@ function fit(label: string, people: number, room: number) {
  */
 function layout(data: RiverResult, o: Orientation, w: number): Geometry {
   const horizontal = o === "horizontal";
-  const perStage = Math.max(1, ...[1, 2, 3].map((s) => data.nodes.filter((n) => n.stage === s).length));
-  const breadth = horizontal ? Math.min(680, Math.max(300, perStage * HIT + 220)) : w;
+  const perStage = perStageMax(data);
+  // Horizontal: breadth is height, so it grows freely. Vertical: breadth is the
+  // width; past ~6 nodes a stage outgrows a phone and the chart box scrolls
+  // sideways on its own (the page never does).
+  const breadth = horizontal ? horizontalHeight(perStage) : Math.max(w, breadthFor(perStage, MIN_FLOW_V));
   const gen = sankey<N, L>()
     .nodeId((n) => n.id)
     .nodeAlign((n) => n.stage - 1)
@@ -178,12 +199,12 @@ function layout(data: RiverResult, o: Orientation, w: number): Geometry {
       for (const n of [...stage(s)].sort((a, b) => (a.y0 ?? 0) - (b.y0 ?? 0))) {
         const b0 = n.y0 ?? 0;
         const b1 = n.y1 ?? 0;
-        const text = fit(n.label, n.people, w);
+        const text = fit(n.label, n.people, breadth);
         const tw = textWidth(text, n.people);
         // Left-aligned to the bar in the left half, right-aligned in the right
         // half; always kept inside the SVG.
-        const want = (b0 + b1) / 2 < w / 2 ? b0 : b1 - tw;
-        const left = Math.min(Math.max(0, want), Math.max(0, w - tw));
+        const want = (b0 + b1) / 2 < breadth / 2 ? b0 : b1 - tw;
+        const left = Math.min(Math.max(0, want), Math.max(0, breadth - tw));
         const right = left + tw;
         let r = taken.findIndex((row) => row.every(([a, c]) => right + GAP <= a || left >= c + GAP));
         if (r < 0) r = taken.push([]) - 1;
@@ -215,7 +236,7 @@ function layout(data: RiverResult, o: Orientation, w: number): Geometry {
       horizontal ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: y0, y: x0, w: y1 - y0, h: x1 - x0 },
     );
   }
-  return { w, h, nodes: graph.nodes, links: graph.links, boxes, labels };
+  return { w: horizontal ? w : breadth, h, nodes: graph.nodes, links: graph.links, boxes, labels };
 }
 
 /** A ribbon's centre line; drawn as a stroke with width = flow. */
@@ -241,12 +262,36 @@ function ribbon(l: LaidLink, o: Orientation) {
  */
 export function River({ data, roleName }: { data: RiverResult; roleName?: string }) {
   const orientation = useOrientation();
+  const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const measured = useWidth(boxRef);
   const [active, setActive] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
   const tableId = useId();
+
+  // While pinned: Esc anywhere, or a press outside the River, dismisses.
+  useEffect(() => {
+    if (!pinned) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setActive(null);
+        setPinned(false);
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setActive(null);
+        setPinned(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [pinned]);
 
   // 0 = not measured (hidden, or a test DOM): fall back to a typical width.
   const width = measured || (orientation === "vertical" ? 340 : 960);
@@ -291,7 +336,7 @@ export function River({ data, roleName }: { data: RiverResult; roleName?: string
   const hidden = data.hidden_links;
 
   return (
-    <div className="min-w-0 space-y-4">
+    <div ref={rootRef} className="min-w-0 space-y-4">
       <ul className="flex flex-wrap gap-x-6 gap-y-2" aria-label="Stages">
         {([1, 2, 3] as const).map((s) => (
           <li key={s} className="flex items-center gap-2 font-mono text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
@@ -302,10 +347,19 @@ export function River({ data, roleName }: { data: RiverResult; roleName?: string
       </ul>
 
       <div className="min-w-0 rounded-lg border border-rule bg-card p-2 sm:p-5">
-        <div ref={boxRef} className="relative min-w-0">
+        <div ref={boxRef} className="relative min-w-0 overflow-x-auto">
           {!geo || !orientation ? (
             // Pre-hydration: reserve the chart's space (no loader, no layout shift).
-            <div aria-hidden="true" className="aspect-[340/560] md:aspect-[960/320]" />
+            <div
+              aria-hidden="true"
+              className="h-[var(--river-v)] md:h-[var(--river-h)]"
+              style={
+                {
+                  "--river-v": `${VERTICAL_H_ESTIMATE}px`,
+                  "--river-h": `${horizontalHeight(perStageMax(data))}px`,
+                } as CSSProperties
+              }
+            />
           ) : (
             <svg
               data-orientation={orientation}
@@ -314,7 +368,7 @@ export function River({ data, roleName }: { data: RiverResult; roleName?: string
               height={geo.h}
               role="group"
               aria-label={`River of paths, ${data.branch_code}: project area, then first internship, then first outcome`}
-              className="block h-auto max-w-full"
+              className="block max-w-none"
             >
               <g fill="none" aria-hidden="true">
                 {[...geo.links]

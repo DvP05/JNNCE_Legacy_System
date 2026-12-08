@@ -77,6 +77,20 @@ const crowded: RiverResult = (() => {
   return { ...base, nodes, links, total_people: 120 };
 })();
 
+/** n nodes per stage, one straight path per row, people 5n..5 (all ≥ K). */
+function wide(n: number): RiverResult {
+  const nodes: RiverResult["nodes"] = [];
+  const links: RiverResult["links"] = [];
+  for (let i = 0; i < n; i++) {
+    const p = 5 * (n - i);
+    for (const stage of [1, 2, 3] as const)
+      nodes.push({ id: `${stage}:N${i}`, stage, label: `Path ${stage}-${i}`, people: p, role_key: null });
+    links.push({ source: `1:N${i}`, target: `2:N${i}`, people: p });
+    links.push({ source: `2:N${i}`, target: `3:N${i}`, people: p });
+  }
+  return { ...base, nodes, links, total_people: (5 * n * (n + 1)) / 2 };
+}
+
 type Rect = { x: number; y: number; w: number; h: number };
 const hitRects = (c: HTMLElement): Rect[] =>
   Array.from(c.querySelectorAll("rect[data-hit]")).map((r) => ({
@@ -261,6 +275,42 @@ describe("River sizing (CSS px)", () => {
   }
 });
 
+describe("River at high node counts", () => {
+  const check = (container: HTMLElement, svgW: number) => {
+    const hits = hitRects(container);
+    for (const r of hits) {
+      expect(r.w).toBeGreaterThanOrEqual(44);
+      expect(r.h).toBeGreaterThanOrEqual(44);
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.w).toBeLessThanOrEqual(svgW + 0.01);
+    }
+    for (let i = 0; i < hits.length; i++)
+      for (let j = i + 1; j < hits.length; j++) expect(overlaps(hits[i], hits[j])).toBe(false);
+  };
+
+  it("10 per stage at a 325px phone: targets stay 44px; the chart (not the page) scrolls", () => {
+    mockWidth(false);
+    mockBoxWidth(325);
+    const { container } = render(<River data={wide(10)} />);
+    const svg = container.querySelector("svg[data-orientation]")!;
+    expect(svg.getAttribute("data-orientation")).toBe("vertical");
+    const svgW = Number(svg.getAttribute("width"));
+    expect(svgW).toBeGreaterThan(325);
+    expect(svg.parentElement).toHaveClass("overflow-x-auto");
+    check(container, svgW);
+  });
+
+  it("18 per stage at 1100px: the chart grows taller, never wider", () => {
+    mockWidth(true);
+    mockBoxWidth(1100);
+    const { container } = render(<River data={wide(18)} />);
+    const svg = container.querySelector("svg[data-orientation]")!;
+    expect(svg.getAttribute("width")).toBe("1100");
+    expect(Number(svg.getAttribute("height"))).toBeGreaterThan(17 * 44);
+    check(container, 1100);
+  });
+});
+
 describe("River keyboard", () => {
   beforeEach(() => mockWidth(true));
 
@@ -289,6 +339,26 @@ describe("River keyboard", () => {
     fireEvent.keyDown(node, { key: " " });
     expect(node).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByTestId("river-tooltip")).not.toBeInTheDocument();
+  });
+
+  it("Esc anywhere dismisses a pinned node; so does a click outside the River", () => {
+    render(
+      <div>
+        <button type="button">elsewhere</button>
+        <River data={base} />
+      </div>,
+    );
+    const node = screen.getByRole("button", { name: "Service: 31 seniors" });
+    fireEvent.click(node);
+    expect(screen.getByTestId("river-tooltip")).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByTestId("river-tooltip")).not.toBeInTheDocument();
+
+    fireEvent.click(node);
+    expect(screen.getByTestId("river-tooltip")).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "elsewhere" }));
+    expect(screen.queryByTestId("river-tooltip")).not.toBeInTheDocument();
+    expect(node).toHaveAttribute("aria-pressed", "false");
   });
 
   it("a tap (click) pins; tapping again dismisses", () => {
