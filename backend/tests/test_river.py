@@ -77,6 +77,23 @@ def test_fixpoint_cascade():
     assert all(l.people >= K for l in links)
 
 
+def test_hidden_links_counts_withheld_links():
+    # coarsening cannot rescue these ten people: S1/S0 and the stage-3 minorities
+    # fold into Other, but two links stay below K and are withheld (not drawn)
+    data = [
+        ("P0", "S2", "R0"), ("P2", "S0", "R1"), ("P1", "S2", "R0"), ("P2", "S2", "R0"),
+        ("P2", "S1", "R0"), ("P0", "S1", "R1"), ("P0", "S1", "R2"), ("P1", "S2", "R0"),
+        ("P0", "S0", "R1"), ("P0", "S2", "R0"),
+    ]
+    nodes, links, hidden = build_river(data, K)
+    assert hidden > 0
+    assert hidden == 2
+    assert {(l.source, l.target, l.people) for l in links} == {
+        ("1:Other", "2:S2", 5), ("2:S2", "3:Other", 5),
+    }
+    check_conservation(nodes, links)
+
+
 def test_coarsening_survives_where_removal_empties():
     # 6 stage-1 values x 3 people each: strict removal would empty everything,
     # folding the small values into Other keeps a river

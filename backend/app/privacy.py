@@ -40,16 +40,22 @@ def counted_person() -> ColumnElement[bool]:
     )
 
 
-def entity_people(branch_id: int):
-    """Subquery (entity_id, people): distinct counted branch people referencing each entity
-    via entity_id, org_entity_id or an event skill."""
-    refs = union_all(
+def entity_refs():
+    """Subquery (person_id, entity_id): every reference from a person's events to an entity,
+    via entity_id, org_entity_id or an event skill (unfiltered; duplicates possible)."""
+    return union_all(
         select(Event.person_id.label("person_id"), Event.entity_id.label("entity_id")),
         select(Event.person_id, Event.org_entity_id),
         select(Event.person_id, EventSkill.entity_id).join(
             EventSkill, EventSkill.event_id == Event.id
         ),
     ).subquery("refs")
+
+
+def entity_people(branch_id: int):
+    """Subquery (entity_id, people): distinct counted branch people referencing each entity
+    via entity_id, org_entity_id or an event skill."""
+    refs = entity_refs()
     return (
         select(refs.c.entity_id, func.count(func.distinct(refs.c.person_id)).label("people"))
         .join(Person, Person.id == refs.c.person_id)

@@ -18,13 +18,13 @@ import time
 from collections import Counter
 from itertools import combinations
 
-from sqlalchemy import func, select, union_all
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.explore.schemas import ConstellationEdge, ConstellationNode, ConstellationResult
-from app.models import Branch, Entity, EntityKind, Event, EventSkill, Person
-from app.privacy import counted_person
+from app.models import Branch, Entity, EntityKind, Event, Person
+from app.privacy import counted_person, entity_refs
 
 MAX_NODES = 120
 MAX_EDGES = 360
@@ -89,13 +89,7 @@ def _compute(session: Session, branch: Branch) -> ConstellationResult:
             branch_code=branch.code, nodes=[], edges=[], hidden_edges=0, suppressed=True
         )
 
-    refs = union_all(
-        select(Event.person_id.label("person_id"), Event.entity_id.label("entity_id")),
-        select(Event.person_id, Event.org_entity_id),
-        select(Event.person_id, EventSkill.entity_id).join(
-            EventSkill, EventSkill.event_id == Event.id
-        ),
-    ).subquery("refs")
+    refs = entity_refs()
     pairs = session.execute(
         select(refs.c.person_id, refs.c.entity_id)
         .join(Person, Person.id == refs.c.person_id)
