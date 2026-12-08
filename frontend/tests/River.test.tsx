@@ -47,6 +47,52 @@ const base: RiverResult = {
   highlight_role_key: null,
 };
 
+/** Stub the chart box's measured CSS width (jsdom has no layout). */
+function mockBoxWidth(px: number) {
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => px });
+}
+afterEach(() => {
+  delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+});
+
+/** 5 nodes per stage with long labels: the crowded case. */
+const crowded: RiverResult = (() => {
+  const names = [
+    ["Machine Learning Systems", "Product company", "Software Engineer"],
+    ["Embedded Systems", "Service", "Data Scientist"],
+    ["Web Development", "Startup", "Machine Learning Engineer"],
+    ["Internet of Things", "Unlisted company", "Higher studies"],
+    ["Cloud Computing", "No internship", "Other paths"],
+  ];
+  const nodes: RiverResult["nodes"] = [];
+  const links: RiverResult["links"] = [];
+  for (const stage of [1, 2, 3] as const)
+    names.forEach((row, i) =>
+      nodes.push({ id: `${stage}:${row[stage - 1]}`, stage, label: row[stage - 1], people: 40 - i * 8, role_key: null }),
+    );
+  names.forEach((row, i) => {
+    links.push({ source: `1:${row[0]}`, target: `2:${row[1]}`, people: 40 - i * 8 });
+    links.push({ source: `2:${row[1]}`, target: `3:${row[2]}`, people: 40 - i * 8 });
+  });
+  return { ...base, nodes, links, total_people: 120 };
+})();
+
+type Rect = { x: number; y: number; w: number; h: number };
+const hitRects = (c: HTMLElement): Rect[] =>
+  Array.from(c.querySelectorAll("rect[data-hit]")).map((r) => ({
+    x: Number(r.getAttribute("x")),
+    y: Number(r.getAttribute("y")),
+    w: Number(r.getAttribute("width")),
+    h: Number(r.getAttribute("height")),
+  }));
+const overlaps = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01;
+const labelBoxes = (c: HTMLElement) =>
+  Array.from(c.querySelectorAll("text[data-label-box]")).map((t) => {
+    const [left, right, y] = t.getAttribute("data-label-box")!.split(" ").map(Number);
+    return { left, right, y, size: Number(t.getAttribute("font-size")) };
+  });
+
 const links = (c: HTMLElement) => Array.from(c.querySelectorAll<SVGPathElement>("path[data-link]"));
 const highlighted = (c: HTMLElement) => links(c).filter((p) => p.classList.contains("river-link-highlight"));
 
@@ -163,6 +209,95 @@ describe("River", () => {
     expect(screen.getByText("Patterns held back.")).toBeInTheDocument();
     expect(container.querySelector("svg")).toBeNull();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+});
+
+describe("River sizing (CSS px)", () => {
+  // phone content box ≈ 325px; 768px viewport ≈ 680px; 1280px ≈ 1100px
+  const cases = [
+    ["375px phone", false, 325],
+    ["768px tablet", true, 680],
+    ["1280px desktop", true, 1100],
+  ] as const;
+
+  for (const [name, wide, px] of cases) {
+    for (const [dname, data] of [["seed-like", base], ["crowded", crowded]] as const) {
+      it(`${name}, ${dname}: drawn 1:1, ≥44px non-overlapping targets, ≥12px labels`, () => {
+        mockWidth(wide);
+        mockBoxWidth(px);
+        const { container } = render(<River data={data} />);
+        const svg = container.querySelector("svg[data-orientation]")!;
+        expect(svg.getAttribute("viewBox")!.split(" ")[2]).toBe(String(px));
+        expect(svg.getAttribute("width")).toBe(String(px));
+
+        const hits = hitRects(container);
+        expect(hits).toHaveLength(data.nodes.length);
+        for (const r of hits) {
+          expect(r.w).toBeGreaterThanOrEqual(44);
+          expect(r.h).toBeGreaterThanOrEqual(44);
+          expect(r.x).toBeGreaterThanOrEqual(0);
+          expect(r.x + r.w).toBeLessThanOrEqual(px);
+        }
+        for (let i = 0; i < hits.length; i++)
+          for (let j = i + 1; j < hits.length; j++) expect(overlaps(hits[i], hits[j])).toBe(false);
+
+        const labels = labelBoxes(container);
+        expect(labels).toHaveLength(data.nodes.length);
+        for (const l of labels) {
+          expect(l.size).toBeGreaterThanOrEqual(12);
+          expect(l.left).toBeGreaterThanOrEqual(0);
+          expect(l.right).toBeLessThanOrEqual(px);
+        }
+        // no two label boxes overlap (same line band = within 16px vertically)
+        for (let i = 0; i < labels.length; i++)
+          for (let j = i + 1; j < labels.length; j++) {
+            const [a, b] = [labels[i], labels[j]];
+            const sameBand = Math.abs(a.y - b.y) < 16;
+            const xOverlap = a.left < b.right && b.left < a.right;
+            expect(sameBand && xOverlap).toBe(false);
+          }
+      });
+    }
+  }
+});
+
+describe("River keyboard", () => {
+  beforeEach(() => mockWidth(true));
+
+  it("Enter pins the highlight and tooltip; Esc dismisses", () => {
+    const { container } = render(<River data={base} />);
+    const node = screen.getByRole("button", { name: "Service: 31 seniors" });
+    fireEvent.focus(node);
+    fireEvent.keyDown(node, { key: "Enter" });
+    expect(node).toHaveAttribute("aria-pressed", "true");
+    fireEvent.blur(node); // pinned: survives losing focus
+    expect(screen.getByTestId("river-tooltip")).toBeInTheDocument();
+    expect(highlighted(container)).toHaveLength(3);
+
+    fireEvent.keyDown(node, { key: "Escape" });
+    expect(screen.queryByTestId("river-tooltip")).not.toBeInTheDocument();
+    expect(highlighted(container)).toHaveLength(0);
+    expect(node).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("Space toggles; a second activation dismisses", () => {
+    render(<River data={base} />);
+    const node = screen.getByRole("button", { name: "Other: 96 seniors" });
+    fireEvent.keyDown(node, { key: " " });
+    expect(node).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("river-tooltip")).toBeInTheDocument();
+    fireEvent.keyDown(node, { key: " " });
+    expect(node).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByTestId("river-tooltip")).not.toBeInTheDocument();
+  });
+
+  it("a tap (click) pins; tapping again dismisses", () => {
+    render(<River data={base} />);
+    const node = screen.getByRole("button", { name: "Software Engineer: 26 seniors" });
+    fireEvent.click(node);
+    expect(screen.getByTestId("river-tooltip")).toBeInTheDocument();
+    fireEvent.click(node);
+    expect(screen.queryByTestId("river-tooltip")).not.toBeInTheDocument();
   });
 });
 
