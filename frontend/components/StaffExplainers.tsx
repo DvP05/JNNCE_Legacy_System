@@ -2,15 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import {
-  errorMessage,
-  publishExplainer,
-  rejectExplainer,
-  type StaffExplainer,
-} from "@/lib/api";
-
-const BTN =
-  "inline-flex min-h-11 w-full items-center justify-center rounded-md border px-4 py-2 disabled:opacity-60 sm:w-auto";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { FileLabel } from "@/components/ui/FileLabel";
+import { FormError } from "@/components/ui/FormError";
+import { errorMessage, publishExplainer, rejectExplainer, type StaffExplainer } from "@/lib/api";
 
 export function StaffExplainers({ initial }: { initial: StaffExplainer[] }) {
   const router = useRouter();
@@ -34,43 +30,44 @@ export function StaffExplainers({ initial }: { initial: StaffExplainer[] }) {
 
   const rows = initial.filter((x) => !decided.includes(x.id));
   return (
-    <div className="space-y-3">
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      )}
+    <div className="space-y-4">
+      <FormError>{error}</FormError>
       {rows.length === 0 ? (
-        <p className="text-muted-foreground">Nothing waiting for review.</p>
+        <p className="text-ink-muted">Nothing waiting for review.</p>
       ) : (
         <ul className="space-y-3">
           {rows.map((x) => (
-            <li key={x.id} className="min-w-0 rounded-lg border p-3">
-              <p className="break-words font-medium">{x.role_name}</p>
-              <p className="break-words text-sm text-muted-foreground">
+            <Card
+              as="li"
+              key={x.id}
+              label={<FileLabel parts={[`Note ${x.id}`, "Pending review"]} />}
+            >
+              <p className="break-words font-display text-xl font-bold tracking-[-0.02em] text-ink">
+                {x.role_name}
+              </p>
+              <p className="mt-1 break-words text-sm text-ink-muted">
                 {`${x.author_display_name}, batch ${x.author_batch_year} · `}
                 <span className="break-all">{x.email ?? "—"}</span>
               </p>
-              <p className="mt-2 whitespace-pre-wrap break-words">{x.body}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={`${BTN} bg-primary text-primary-foreground`}
+              <p className="mt-3 max-w-[65ch] whitespace-pre-wrap break-words text-ink">{x.body}</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  className="w-full sm:w-auto"
                   disabled={busyId === x.id}
                   onClick={() => act(x.id, publishExplainer)}
                 >
                   Publish
-                </button>
-                <button
-                  type="button"
-                  className={BTN}
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full sm:w-auto"
                   disabled={busyId === x.id}
                   onClick={() => act(x.id, rejectExplainer)}
                 >
                   Reject
-                </button>
+                </Button>
               </div>
-            </li>
+            </Card>
           ))}
         </ul>
       )}

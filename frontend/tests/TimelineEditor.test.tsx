@@ -171,11 +171,33 @@ describe("TimelineEditor list", () => {
     });
   });
 
-  it("deletes an event", async () => {
+  it("deletes an event after the inline confirm", async () => {
     vi.mocked(deleteEvent).mockResolvedValue(undefined);
     render(<TimelineEditor events={[ev({ id: 9, name: "OS" })]} />);
     fireEvent.click(screen.getByRole("button", { name: "Delete OS" }));
+    expect(deleteEvent).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete OS" }));
     await waitFor(() => expect(deleteEvent).toHaveBeenCalledWith(9));
     expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it("deleting the entry being edited resets the form", async () => {
+    vi.mocked(deleteEvent).mockResolvedValue(undefined);
+    render(<TimelineEditor events={[ev({ id: 9, name: "OS" })]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit OS" }));
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete OS" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete OS" }));
+    expect(await screen.findByRole("button", { name: "Add to timeline" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("");
+  });
+
+  it("shows a failed delete once, as an alert", async () => {
+    vi.mocked(deleteEvent).mockRejectedValue(new ApiError(404, "event not found"));
+    render(<TimelineEditor events={[ev({ id: 9, name: "OS" })]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete OS" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete OS" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("event not found");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 });

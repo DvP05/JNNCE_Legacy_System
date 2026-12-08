@@ -1,14 +1,15 @@
 "use client";
 
 import { VouchConfirm } from "@/components/VouchConfirm";
+import { Page } from "@/components/ui/Page";
 import { useFragmentToken } from "@/lib/useFragmentToken";
 
 // The token travels in the URL fragment so it never reaches server logs or Referer headers.
-export default function Page() {
+export default function VouchPage() {
   const token = useFragmentToken();
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-10">
-      {token !== null && <VouchConfirm token={token} />}
-    </main>
+    <Page>
+      <div className="max-w-xl">{token !== null && <VouchConfirm token={token} />}</div>
+    </Page>
   );
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
@@ -58,7 +58,10 @@ type Common = {
 };
 
 type AsButton = Common &
-  Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "children"> & { href?: undefined };
+  Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "children"> & {
+    href?: undefined;
+    ref?: Ref<HTMLButtonElement>;
+  };
 type AsLink = Common & { href: string; prefetch?: boolean; "aria-current"?: "page" };
 
 export function Button(props: AsButton | AsLink) {

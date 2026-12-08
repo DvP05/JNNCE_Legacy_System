@@ -104,7 +104,20 @@ describe("ExplainerForm", () => {
     expect(screen.getByText("Published")).toBeInTheDocument();
     expect(screen.getByText("Not published")).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[1]);
+    expect(deleteExplainer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
     await waitFor(() => expect(deleteExplainer).toHaveBeenCalledWith(2));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("a published note's delete needs an inline confirm and can be cancelled", () => {
+    render(<ExplainerForm roles={roles} mine={[mine(2, "published")]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const confirm = screen.getByRole("button", { name: "Confirm delete" });
+    expect(confirm).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(deleteExplainer).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm delete" })).toBeNull();
   });
 });

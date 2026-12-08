@@ -2,6 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Field } from "@/components/ui/Field";
+import { FormError } from "@/components/ui/FormError";
+import { InlineConfirm } from "@/components/ui/InlineConfirm";
 import {
   deleteExplainer,
   errorMessage,
@@ -10,13 +16,14 @@ import {
   type MyExplainer,
   type RoleOption,
 } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 const MIN = 80;
 const MAX = 1500;
-const BADGE: Record<ExplainerStatus, string> = {
-  pending: "Pending review",
-  published: "Published",
-  rejected: "Not published",
+const BADGE: Record<ExplainerStatus, { text: string; tone: BadgeTone }> = {
+  pending: { text: "Pending review", tone: "warning" },
+  published: { text: "Published", tone: "success" },
+  rejected: { text: "Not published", tone: "danger" },
 };
 
 export function ExplainerForm({
@@ -34,6 +41,7 @@ export function ExplainerForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [armed, setArmed] = useState<number | null>(null);
 
   const n = body.trim().length;
   const canSubmit = !busy && role !== "" && n >= MIN && n <= MAX;
@@ -57,6 +65,7 @@ export function ExplainerForm({
   }
 
   async function onDelete(id: number) {
+    setArmed(null);
     setError(null);
     try {
       await deleteExplainer(id);
@@ -67,84 +76,76 @@ export function ExplainerForm({
   }
 
   return (
-    <div className="space-y-4">
-      <form onSubmit={onSubmit} noValidate className="space-y-3">
-        <div>
-          <label htmlFor="ex-role" className="block text-sm font-medium">
-            Role
-          </label>
-          <select
+    <div className="space-y-6">
+      <Card>
+        <form onSubmit={onSubmit} noValidate className="space-y-4">
+          <Field
+            as="select"
             id="ex-role"
+            label="Role"
             value={role}
             onChange={(e) => setRole(e.target.value)}
-            className="mt-1 min-h-11 w-full rounded-md border px-3 py-2"
           >
             {roles.map((r) => (
               <option key={r.role_key} value={r.role_key}>
                 {r.role_name}
               </option>
             ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="ex-body" className="block text-sm font-medium">
-            Your day
-          </label>
-          <textarea
-            id="ex-body"
-            rows={6}
-            value={body}
-            onChange={(e) => {
-              setBody(e.target.value);
-              setSent(false);
-            }}
-            className="mt-1 w-full rounded-md border px-3 py-2"
-          />
-          <p
-            className={`mt-1 text-sm ${n > MAX ? "text-red-600" : "text-muted-foreground"}`}
-          >
-            {`${n} / ${MAX}`}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {`Write ${MIN}–${MAX} characters about what a typical day looks like. Staff review it before it appears.`}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {`Shown with your name if your profile is public, otherwise as "A ${batchYear ?? "{your batch year}"} graduate". On roles with fewer than 5 seniors, only notes from public profiles are shown.`}
-          </p>
-        </div>
-        {error && (
-          <p role="alert" className="text-sm text-red-600">
-            {error}
-          </p>
-        )}
-        {sent && <p role="status">Sent for review</p>}
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="min-h-11 w-full rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-60 sm:w-auto"
-        >
-          Send for review
-        </button>
-      </form>
+          </Field>
+          <div>
+            <Field
+              as="textarea"
+              id="ex-body"
+              label="Your day"
+              rows={6}
+              value={body}
+              onChange={(e) => {
+                setBody(e.target.value);
+                setSent(false);
+              }}
+              hint={`Write ${MIN}–${MAX} characters about what a typical day looks like. Staff review it before it appears.`}
+            />
+            <p
+              className={cn(
+                "mt-1.5 font-mono text-xs font-medium tabular-nums tracking-[0.06em]",
+                n > MAX ? "text-danger-ink" : "text-ink-muted",
+              )}
+            >
+              {`${n} / ${MAX}`}
+            </p>
+            <p className="mt-3 max-w-[60ch] text-sm text-ink-muted">
+              {`Shown with your name if your profile is public, otherwise as "A ${batchYear ?? "{your batch year}"} graduate". On roles with fewer than 5 seniors, only notes from public profiles are shown.`}
+            </p>
+          </div>
+          <FormError>{error}</FormError>
+          {sent && (
+            <p role="status" className="text-sm font-medium text-ink">
+              Sent for review
+            </p>
+          )}
+          <Button type="submit" disabled={!canSubmit} className="w-full sm:w-auto">
+            Send for review
+          </Button>
+        </form>
+      </Card>
       {mine.length > 0 && (
         <ul className="space-y-3">
           {mine.map((x) => (
-            <li key={x.id} className="min-w-0 rounded-lg border p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="break-words font-medium">{x.role_name}</span>
-                <span className="rounded-sm border px-2 py-0.5 text-xs">
-                  {BADGE[x.status]}
-                </span>
+            <Card as="li" key={x.id}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 break-words font-medium text-ink">{x.role_name}</span>
+                <Badge tone={BADGE[x.status].tone}>{BADGE[x.status].text}</Badge>
               </div>
-              <p className="mt-2 whitespace-pre-wrap break-words text-sm">{x.body}</p>
-              <button
-                type="button"
-                onClick={() => onDelete(x.id)}
-                className="mt-3 min-h-11 w-full rounded-md border px-4 py-2 sm:w-auto"
-              >
-                Delete
-              </button>
-            </li>
+              <p className="mt-3 whitespace-pre-wrap break-words text-sm text-ink">{x.body}</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <InlineConfirm
+                  armed={armed === x.id}
+                  onArm={() => setArmed(x.id)}
+                  onCancel={() => setArmed(null)}
+                  onConfirm={() => onDelete(x.id)}
+                />
+              </div>
+            </Card>
           ))}
         </ul>
       )}

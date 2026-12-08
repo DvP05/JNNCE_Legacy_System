@@ -1,14 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
-import {
-  ApiError,
-  confirmVouch,
-  errorMessage,
-  previewVouch,
-  type PersonPreview,
-} from "@/lib/api";
+import { Button } from "@/components/ui/Button";
+import { Eyebrow } from "@/components/ui/Eyebrow";
+import { FormError } from "@/components/ui/FormError";
+import { ApiError, confirmVouch, errorMessage, previewVouch, type PersonPreview } from "@/lib/api";
 
 type State =
   | { kind: "loading" }
@@ -17,10 +13,11 @@ type State =
   | { kind: "signedout" }
   | { kind: "invalid" };
 
+const title =
+  "break-words font-display text-4xl font-extrabold leading-[0.95] tracking-[-0.02em] text-ink sm:text-5xl";
+
 export function VouchConfirm({ token }: { token: string }) {
-  const [state, setState] = useState<State>(
-    token ? { kind: "loading" } : { kind: "invalid" },
-  );
+  const [state, setState] = useState<State>(token ? { kind: "loading" } : { kind: "invalid" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,57 +58,64 @@ export function VouchConfirm({ token }: { token: string }) {
 
   switch (state.kind) {
     case "loading":
-      return <p className="mt-6 text-muted-foreground">Checking your link…</p>;
+      return (
+        <p
+          role="status"
+          className="font-mono text-xs font-medium uppercase tracking-[0.06em] text-ink-muted"
+        >
+          Checking your link…
+        </p>
+      );
     case "invalid":
       return (
-        <p role="alert" className="mt-6">
-          This vouch link is invalid or has expired.
-        </p>
+        <div className="min-w-0 space-y-4">
+          <h1 className={title}>Link expired.</h1>
+          <p role="alert" className="max-w-[55ch] text-ink-muted">
+            This vouch link is invalid or has expired.
+          </p>
+          <Button href="/me">Go to your profile</Button>
+        </div>
       );
     case "signedout":
       return (
-        <div className="mt-6 space-y-3">
-          <p>Sign in, then reopen this link to vouch for your batchmate.</p>
-          <Link
-            href="/login"
-            className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 py-2 text-primary-foreground"
-          >
-            Sign in to continue
-          </Link>
+        <div className="min-w-0 space-y-4">
+          <Eyebrow>Vouch link · sign in first</Eyebrow>
+          <h1 className={title}>Sign in to vouch.</h1>
+          <p className="max-w-[55ch] text-ink-muted">
+            Sign in, then reopen this link to vouch for your batchmate.
+          </p>
+          <Button href="/login">Sign in to continue</Button>
         </div>
       );
     case "done":
       return (
-        <div className="mt-6 space-y-3">
-          <p role="status">{`Thanks — you vouched for ${state.person.display_name}.`}</p>
-          <Link href="/me" className="inline-block underline">
+        <div className="min-w-0 space-y-4">
+          <h1 className={title}>Vouch recorded.</h1>
+          <p role="status" className="max-w-[55ch] break-words text-ink">
+            {`Thanks — you vouched for ${state.person.display_name}.`}
+          </p>
+          <Button href="/me" variant="secondary">
             Back to your profile
-          </Link>
+          </Button>
         </div>
       );
     case "ready": {
       const p = state.person;
       return (
-        <div className="mt-6 space-y-4">
-          <h1 className="break-words text-2xl font-bold">
-            {`Vouch for ${p.display_name}, ${p.branch_code} ${p.batch_year}?`}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Only vouch for someone you know studied in your branch.
-          </p>
-          {error && (
-            <p role="alert" className="text-sm text-red-600">
-              {error}
+        <div className="min-w-0 space-y-6">
+          <div className="space-y-4">
+            <Eyebrow>Vouch link · one-time</Eyebrow>
+            <h1
+              className={title}
+            >{`Vouch for ${p.display_name}, ${p.branch_code} ${p.batch_year}?`}</h1>
+            <p className="max-w-[55ch] text-ink-muted">
+              Only vouch for someone you know studied in your branch.
             </p>
-          )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onConfirm(p)}
-            className="min-h-11 w-full rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-60 sm:w-auto"
-          >
+          </div>
+          <FormError>{error}</FormError>
+          <Button disabled={busy} onClick={() => onConfirm(p)} className="w-full sm:w-auto">
             Yes, I know them
-          </button>
+          </Button>
         </div>
       );
     }

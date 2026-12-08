@@ -29,9 +29,10 @@ export function PendingLinkResume() {
           key={kind}
           href={`/${kind}#token=${encodeURIComponent(pending[kind]!)}`}
           onClick={() => sessionStorage.removeItem(KEYS[kind])}
-          className="block rounded-md border border-primary p-3 underline"
+          className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-ink bg-card px-4 py-3 font-medium text-ink underline-offset-4 transition-colors duration-150 hover:bg-paper-deep hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
         >
-          {`You have a ${kind} link waiting — continue`}
+          <span className="min-w-0 break-words">{`You have a ${kind} link waiting — continue`}</span>
+          <span aria-hidden="true">→</span>
         </Link>
       ))}
     </div>
