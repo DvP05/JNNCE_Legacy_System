@@ -5,6 +5,7 @@ import { SignOutButton } from "@/components/SignOutButton";
 import { LiveMeta } from "@/components/ui/LiveMeta";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { getMe } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 const navLink =
   "inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-md px-2.5 text-sm font-medium text-ink " +
@@ -35,7 +36,8 @@ export async function SiteHeader() {
         >
           JNNCE Legacy
         </Link>
-        <LiveMeta className="hidden shrink-0 lg:block" />
+        {/* The live metadata yields first when the header gets crowded (signed in; staff has a fifth link). */}
+        <LiveMeta className={cn("hidden shrink-0", links.length > 4 ? "2xl:block" : "xl:block")} />
 
         <div className="ml-auto flex min-w-0 items-center gap-1">
           <nav aria-label="Main" className="hidden items-center gap-0.5 md:flex">
@@ -53,7 +55,7 @@ export async function SiteHeader() {
           {me ? (
             <div className="hidden min-w-0 shrink-0 items-center gap-2 whitespace-nowrap md:flex">
               <span
-                className="hidden max-w-[22ch] truncate text-sm text-ink-muted xl:inline"
+                className="hidden max-w-[22ch] truncate text-sm text-ink-muted 2xl:inline"
                 title={me.account.email}
               >
                 {me.account.email}

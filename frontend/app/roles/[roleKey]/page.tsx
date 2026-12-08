@@ -81,12 +81,13 @@ export default async function RolePathwayPage({
               value={n === null ? "<5" : n}
               label={n === null ? "Based on fewer than 5 seniors" : `Based on ${n} seniors`}
             />
+            {/* A link that toggles the filter: aria-pressed isn't allowed on links, so the state is spoken. */}
             <Link
               href={toggleHref}
-              aria-pressed={verifiedOnly}
               className={buttonClasses({ variant: verifiedOnly ? "primary" : "secondary" })}
             >
               Verified only
+              <span className="sr-only">{verifiedOnly ? ": on" : ": off"}</span>
             </Link>
           </div>
         </div>

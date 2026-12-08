@@ -170,6 +170,14 @@ describe("River", () => {
     expect(screen.queryByTestId("river-tooltip")).not.toBeInTheDocument();
   });
 
+  it("a node button holds no visible text, so a truncated label can't contradict its name", () => {
+    render(<River data={base} />);
+    for (const node of screen.getAllByRole("button", { name: /: \d+ seniors$/ })) {
+      expect(node.querySelector("text")).toBeNull();
+    }
+    expect(screen.getAllByText("Service").length).toBeGreaterThan(0); // the label is still drawn beside it
+  });
+
   it("hovering a node highlights its links", () => {
     const { container } = render(<River data={base} />);
     fireEvent.mouseEnter(screen.getByRole("button", { name: "Embedded Systems: 5 seniors" }));

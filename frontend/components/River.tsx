@@ -2,6 +2,7 @@
 
 import { sankey, type SankeyLink, type SankeyNode } from "d3-sankey";
 import {
+  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -403,68 +404,72 @@ export function River({ data, roleName }: { data: RiverResult; roleName?: string
                       const spot = geo.labels.get(n.id)!;
                       const hw = Math.max(HIT, b.w);
                       const hh = Math.max(HIT, b.h);
+                      // The label sits beside the button, not inside it: the button's name is the
+                      // full "Label: N seniors", and a truncated visible label inside it would not
+                      // match that name (axe label-content-name-mismatch / WCAG 2.5.3).
                       return (
-                        <g
-                          key={n.id}
-                          role="button"
-                          tabIndex={0}
-                          aria-label={`${n.label}: ${n.people} seniors`}
-                          aria-pressed={pinned && active === n.id}
-                          data-y={Math.round(b.y)}
-                          className="group cursor-pointer outline-none"
-                          onMouseEnter={() => preview(n.id)}
-                          onMouseLeave={() => leave(n.id)}
-                          onFocus={() => preview(n.id)}
-                          onBlur={() => leave(n.id)}
-                          onClick={() => toggle(n.id)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              toggle(n.id);
-                            } else if (e.key === "Escape") {
-                              dismiss();
-                            }
-                          }}
-                        >
-                          <rect
-                            data-hit
-                            x={b.x + b.w / 2 - hw / 2}
-                            y={b.y + b.h / 2 - hh / 2}
-                            width={hw}
-                            height={hh}
-                            fill="transparent"
-                          />
-                          <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={2} className={STAGE_FILL[n.stage]} />
-                          <rect
-                            x={b.x - 4}
-                            y={b.y - 4}
-                            width={b.w + 8}
-                            height={b.h + 8}
-                            rx={4}
-                            fill="none"
-                            strokeWidth={2}
-                            className="stroke-ink opacity-0 group-focus-visible:opacity-100"
-                          />
-                          <text
-                            x={spot.x}
-                            y={spot.y}
-                            data-label-box={`${spot.left.toFixed(1)} ${spot.right.toFixed(1)} ${spot.y.toFixed(1)}`}
-                            textAnchor={spot.anchor}
-                            dominantBaseline={orientation === "horizontal" ? "middle" : "auto"}
-                            fontSize={FONT}
-                            strokeWidth={3}
-                            strokeLinejoin="round"
-                            className="pointer-events-none fill-ink stroke-card [paint-order:stroke]"
-                            aria-hidden="true"
+                        <Fragment key={n.id}>
+                          <g
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`${n.label}: ${n.people} seniors`}
+                            aria-pressed={pinned && active === n.id}
+                            data-y={Math.round(b.y)}
+                            className="group cursor-pointer outline-none"
+                            onMouseEnter={() => preview(n.id)}
+                            onMouseLeave={() => leave(n.id)}
+                            onFocus={() => preview(n.id)}
+                            onBlur={() => leave(n.id)}
+                            onClick={() => toggle(n.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                toggle(n.id);
+                              } else if (e.key === "Escape") {
+                                dismiss();
+                              }
+                            }}
                           >
-                            <tspan className={cn("font-medium", n.id === roleNode?.id && "font-bold")}>
-                              {spot.text}
-                            </tspan>
-                            <tspan dx={6} className="fill-ink-muted font-mono">
-                              {n.people}
-                            </tspan>
-                          </text>
-                        </g>
+                            <rect
+                              data-hit
+                              x={b.x + b.w / 2 - hw / 2}
+                              y={b.y + b.h / 2 - hh / 2}
+                              width={hw}
+                              height={hh}
+                              fill="transparent"
+                            />
+                            <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={2} className={STAGE_FILL[n.stage]} />
+                            <rect
+                              x={b.x - 4}
+                              y={b.y - 4}
+                              width={b.w + 8}
+                              height={b.h + 8}
+                              rx={4}
+                              fill="none"
+                              strokeWidth={2}
+                              className="stroke-ink opacity-0 group-focus-visible:opacity-100"
+                            />
+                          </g>
+                            <text
+                              x={spot.x}
+                              y={spot.y}
+                              data-label-box={`${spot.left.toFixed(1)} ${spot.right.toFixed(1)} ${spot.y.toFixed(1)}`}
+                              textAnchor={spot.anchor}
+                              dominantBaseline={orientation === "horizontal" ? "middle" : "auto"}
+                              fontSize={FONT}
+                              strokeWidth={3}
+                              strokeLinejoin="round"
+                              className="pointer-events-none fill-ink stroke-card [paint-order:stroke]"
+                              aria-hidden="true"
+                            >
+                              <tspan className={cn("font-medium", n.id === roleNode?.id && "font-bold")}>
+                                {spot.text}
+                              </tspan>
+                              <tspan dx={6} className="fill-ink-muted font-mono">
+                                {n.people}
+                              </tspan>
+                            </text>
+                        </Fragment>
                       );
                     })}
                 </g>

@@ -23,7 +23,11 @@ export function ThemeToggle({
   const [announcement, setAnnouncement] = useState("");
 
   useEffect(() => {
-    setMode(readStoredMode());
+    const stored = readStoredMode();
+    setMode(stored);
+    // Re-assert what the bootstrap applied: if React ever re-renders <html> on the client
+    // (hydration recovery, a dev full remount) its class is reset and `dark` would be lost.
+    applyMode(stored);
   }, []);
 
   // In system mode, follow live OS changes.

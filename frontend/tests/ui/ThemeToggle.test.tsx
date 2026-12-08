@@ -56,6 +56,14 @@ describe("ThemeToggle", () => {
     expect(screen.getByRole("button", { name: "Theme: Dark" })).toBeInTheDocument();
   });
 
+  it("re-applies the stored theme on mount, in case <html>'s class was reset after the bootstrap", () => {
+    localStorage.setItem(THEME_KEY, "dark");
+    document.documentElement.className = "font-vars"; // a client re-render of <html> drops `dark`
+    render(<ThemeToggle />);
+    expect(document.documentElement).toHaveClass("dark");
+    expect(document.documentElement).toHaveClass("font-vars");
+  });
+
   it("system mode follows prefers-color-scheme", () => {
     mockMatchMedia({ dark: true });
     localStorage.setItem(THEME_KEY, "light");
