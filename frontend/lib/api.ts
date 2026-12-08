@@ -46,6 +46,29 @@ export type RoleSummary = {
   people: number | null;
 };
 
+/** River of Paths. Stage 1 = first project area, 2 = first internship segment, 3 = first outcome. */
+export type RiverNode = {
+  id: string;
+  stage: 1 | 2 | 3;
+  label: string;
+  people: number;
+  /** Only on stage-3 role nodes. */
+  role_key: string | null;
+};
+
+export type RiverLink = { source: string; target: string; people: number };
+
+export type RiverResult = {
+  branch_code: string;
+  /** Retained people only (never the branch population). null when suppressed. */
+  total_people: number | null;
+  nodes: RiverNode[];
+  links: RiverLink[];
+  hidden_links: number;
+  suppressed: boolean;
+  highlight_role_key: string | null;
+};
+
 export type EntityKind =
   | "course"
   | "skill"

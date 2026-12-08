@@ -7,6 +7,7 @@ import {
   type Me,
   type PathwayResult,
   type EntityKind,
+  type RiverResult,
   type RoleSummary,
   type SearchHit,
 } from "@/lib/api";
@@ -54,6 +55,12 @@ export function getPathway(
   return serverFetch(
     `/api/branches/${encodeURIComponent(branch)}/roles/${encodeURIComponent(role)}/pathway${qs}`,
   );
+}
+
+/** The branch River of Paths; roleKey marks that role's node for highlighting. */
+export function getRiver(branch: string, roleKey?: string): Promise<RiverResult> {
+  const qs = roleKey ? `?${new URLSearchParams({ role_key: roleKey })}` : "";
+  return serverFetch(`/api/branches/${encodeURIComponent(branch)}/river${qs}`);
 }
 
 /** The signed-in user, or null when signed out (401). Other errors propagate. */

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExplainerList } from "@/components/ExplainerList";
 import { PatternList } from "@/components/PatternList";
+import { River } from "@/components/River";
 import { fileNumber } from "@/components/RoleLedger";
 import { SuppressedNotice } from "@/components/SuppressedNotice";
 import { buttonClasses } from "@/components/ui/Button";
@@ -9,8 +10,8 @@ import { Card } from "@/components/ui/Card";
 import { FileLabel } from "@/components/ui/FileLabel";
 import { Page } from "@/components/ui/Page";
 import { Stat } from "@/components/ui/Stat";
-import { ApiError, type PathwayResult, type RoleSummary } from "@/lib/api";
-import { getPathway, getRoles } from "@/lib/session";
+import { ApiError, type PathwayResult, type RiverResult, type RoleSummary } from "@/lib/api";
+import { getPathway, getRiver, getRoles } from "@/lib/session";
 
 const sectionTitle =
   "break-words font-display text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-ink sm:text-4xl";
@@ -28,6 +29,8 @@ export default async function RolePathwayPage({
 
   // The roles list only supplies the file number; the page still works without it.
   const rolesPromise = getRoles("CSE").catch((): RoleSummary[] => []);
+  // Same for the branch River (this role highlighted); it is omitted if it fails.
+  const riverPromise = getRiver("CSE", roleKey).catch((): RiverResult | null => null);
   let data: PathwayResult;
   try {
     data = await getPathway("CSE", roleKey, verifiedOnly);
@@ -36,6 +39,7 @@ export default async function RolePathwayPage({
     throw e;
   }
   const index = (await rolesPromise).findIndex((r) => r.key === roleKey);
+  const river = await riverPromise;
 
   const toggleHref = verifiedOnly
     ? `/roles/${roleKey}`
@@ -144,6 +148,19 @@ export default async function RolePathwayPage({
             </section>
           )}
         </>
+      )}
+
+      {river && (
+        <section className="min-w-0 space-y-6">
+          <div className="min-w-0 space-y-4">
+            <h2 className={sectionTitle}>Where this path sits in the river</h2>
+            <p className="max-w-[60ch] text-ink-muted">
+              {"How CSE seniors' paths flowed from first project to first outcome."}
+              {river.nodes.some((x) => x.role_key === roleKey) && ` Flows into ${data.role_name} are marked.`}
+            </p>
+          </div>
+          <River data={river} roleName={data.role_name} />
+        </section>
       )}
     </Page>
   );
