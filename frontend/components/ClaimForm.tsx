@@ -5,8 +5,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ConsentFields, VisibilitySelect } from "@/components/ConsentFields";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { PENDING_BODY, PENDING_TITLE } from "@/components/ClaimPendingNotice";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { FileLabel } from "@/components/ui/FileLabel";
+import { Field } from "@/components/ui/Field";
 import { FormError } from "@/components/ui/FormError";
 import {
   ApiError,
@@ -20,6 +22,7 @@ import {
 type State =
   | { kind: "loading" }
   | { kind: "ready"; rec: ClaimPreview }
+  | { kind: "pending" }
   | { kind: "signedout" }
   | { kind: "invalid" };
 
@@ -34,6 +37,9 @@ export function ClaimForm({ token }: { token: string }) {
   const [listing, setListing] = useState(false);
   const [adult, setAdult] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [usn, setUsn] = useState("");
+  // The server's USN refusal belongs to the field; everything else to the form. Never both.
+  const [usnError, setUsnError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -57,25 +63,46 @@ export function ClaimForm({ token }: { token: string }) {
     };
   }, [token]);
 
-  const canSubmit = storage && adult && (visibility !== "public_campus" || listing) && !busy;
+  const needsUsn = state.kind === "ready" && state.rec.needs_usn;
+  const canSubmit =
+    storage &&
+    adult &&
+    (visibility !== "public_campus" || listing) &&
+    (!needsUsn || usn.trim() !== "") &&
+    !busy;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setUsnError(null);
     setBusy(true);
     try {
-      await confirmClaim({
+      const out = await confirmClaim({
         token,
         consent_profile_storage: true,
         confirm_adult: true,
         visibility,
         consent_public_listing: listing,
+        usn: needsUsn ? usn.trim() : null,
       });
       sessionStorage.removeItem("pendingClaim");
+      if (out.status === "pending") {
+        setState({ kind: "pending" });
+        router.refresh();
+        return;
+      }
       router.push("/me");
       router.refresh();
     } catch (err) {
-      setError(errorMessage(err, "Couldn't claim this profile — try again."));
+      if (err instanceof ApiError && err.status === 400) {
+        // Used, expired or voided after too many wrong USNs: it answers like any bad link.
+        sessionStorage.removeItem("pendingClaim");
+        setState({ kind: "invalid" });
+      } else if (err instanceof ApiError && err.status === 422) {
+        setUsnError(errorMessage(err, "That USN doesn't match this record."));
+      } else {
+        setError(errorMessage(err, "Couldn't claim this profile — try again."));
+      }
     } finally {
       setBusy(false);
     }
@@ -97,6 +124,18 @@ export function ClaimForm({ token }: { token: string }) {
         <h1 className={title}>Link expired.</h1>
         <p role="alert" className="max-w-[55ch] text-ink-muted">
           This claim link is invalid or has expired.
+        </p>
+        <Button href="/me">Go to your profile</Button>
+      </div>
+    );
+  }
+  if (state.kind === "pending") {
+    return (
+      <div className="min-w-0 space-y-4">
+        <Eyebrow>Claim sent · waiting for the department</Eyebrow>
+        <h1 className={title}>{PENDING_TITLE}</h1>
+        <p role="status" className="max-w-[55ch] text-ink-muted">
+          {PENDING_BODY}
         </p>
         <Button href="/me">Go to your profile</Button>
       </div>
@@ -136,6 +175,22 @@ export function ClaimForm({ token }: { token: string }) {
         </p>
       </Card>
       <form onSubmit={onSubmit} noValidate className="space-y-5">
+        {needsUsn && (
+          <Field
+            id="usn"
+            label="Your USN"
+            hint="As on your VTU marks card, e.g. 4JN19CS001"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            value={usn}
+            onChange={(e) => {
+              setUsn(e.target.value);
+              setUsnError(null);
+            }}
+            error={usnError}
+          />
+        )}
         <VisibilitySelect
           value={visibility}
           onChange={(v) => {

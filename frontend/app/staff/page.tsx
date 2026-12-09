@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { PilotStats } from "@/components/PilotStats";
 import { StaffClaimLinks } from "@/components/StaffClaimLinks";
+import { StaffClaimRequests } from "@/components/StaffClaimRequests";
 import { StaffExplainers } from "@/components/StaffExplainers";
 import { StaffImport } from "@/components/StaffImport";
 import { StaffInvites } from "@/components/StaffInvites";
@@ -11,6 +12,7 @@ import { Eyebrow } from "@/components/ui/Eyebrow";
 import { Page } from "@/components/ui/Page";
 import { PageHeader } from "@/components/ui/PageHeader";
 import type {
+  ClaimRequest,
   InviteRow,
   PilotStats as PilotStatsData,
   StaffExplainer,
@@ -50,11 +52,12 @@ function Section({
 export default async function StaffPage() {
   const me = await getMe();
   if (!me || me.account.role !== "staff") notFound();
-  const [people, explainers, stats, invites] = await Promise.all([
+  const [people, explainers, stats, invites, claims] = await Promise.all([
     serverFetch<StaffPerson[]>("/api/staff/people?state=pending"),
     serverFetch<StaffExplainer[]>("/api/staff/explainers?status=pending"),
     serverFetch<PilotStatsData>("/api/staff/pilot-stats"),
     serverFetch<InviteRow[]>("/api/staff/invites"),
+    serverFetch<ClaimRequest[]>("/api/staff/claims?status=pending"),
   ]);
   return (
     <Page>
@@ -91,6 +94,9 @@ export default async function StaffPage() {
         </Section>
         <Section id="invites-h" eyebrow="05 — Invites" title="Claim invites">
           <StaffInvites initial={invites} />
+        </Section>
+        <Section id="approvals-h" eyebrow="06 — Claims awaiting approval" title="Claims awaiting approval">
+          <StaffClaimRequests initial={claims} />
         </Section>
       </div>
     </Page>

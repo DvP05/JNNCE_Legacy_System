@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
+import { ClaimPendingNotice } from "@/components/ClaimPendingNotice";
 import { DangerZone } from "@/components/DangerZone";
 import { ExplainerForm } from "@/components/ExplainerForm";
 import { ME_SECTIONS, MeSectionNav, type MeSectionId } from "@/components/MeSectionNav";
@@ -53,6 +54,7 @@ export default async function MePage() {
   const me = await getMe();
   if (!me) redirect("/login");
   const person = me.person;
+  const pending = person !== null && me.claim_pending;
   const [events, trust, given, roles, mine] = person
     ? await Promise.all([
         serverFetch<EventOut[]>("/api/me/events"),
@@ -99,16 +101,18 @@ export default async function MePage() {
           />
         )}
 
+        {pending && <ClaimPendingNotice />}
+
         <div className="grid gap-8 lg:grid-cols-[10rem_minmax(0,1fr)] lg:gap-12">
           <MeSectionNav sections={nav} />
           <div className="min-w-0 max-w-3xl space-y-14">
             {person ? (
               <>
                 <Section id="profile" n={n("profile")} title="Visibility">
-                  <VisibilitySwitch visibility={person.visibility} />
+                  <VisibilitySwitch visibility={person.visibility} pending={pending} />
                 </Section>
                 <Section id="timeline" n={n("timeline")} title="Your timeline">
-                  <TimelineEditor events={events} />
+                  <TimelineEditor events={events} pending={pending} />
                 </Section>
                 {trust && (
                   <Section id="trust" n={n("trust")} title="Verification">
@@ -117,7 +121,12 @@ export default async function MePage() {
                 )}
                 {showExplainers && (
                   <Section id="explainers" n={n("explainers")} title="Describe a day in your role">
-                    <ExplainerForm roles={roles} mine={mine} batchYear={person.batch_year} />
+                    <ExplainerForm
+                      roles={roles}
+                      mine={mine}
+                      batchYear={person.batch_year}
+                      pending={pending}
+                    />
                   </Section>
                 )}
                 {data}

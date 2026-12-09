@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { PENDING_LOCKED } from "@/components/ClaimPendingNotice";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { FormError } from "@/components/ui/FormError";
@@ -129,11 +130,17 @@ export function ProfileForm() {
   );
 }
 
-export function VisibilitySwitch({ visibility }: { visibility: Visibility }) {
+export function VisibilitySwitch({
+  visibility,
+  pending = false,
+}: {
+  visibility: Visibility;
+  pending?: boolean;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [on, setOn] = useState(visibility === "public_campus");
+  const [on, setOn] = useState(visibility === "public_campus" && !pending);
 
   async function onToggle(next: boolean) {
     setOn(next);
@@ -161,12 +168,18 @@ export function VisibilitySwitch({ visibility }: { visibility: Visibility }) {
           type="checkbox"
           role="switch"
           checked={on}
-          disabled={busy}
+          disabled={busy || pending}
+          aria-describedby={pending ? "visibility-locked" : undefined}
           onChange={(e) => onToggle(e.target.checked)}
           className={CHECK}
         />
         <span>{LISTING_CONSENT}</span>
       </label>
+      {pending && (
+        <p id="visibility-locked" className="text-sm text-ink-muted">
+          {PENDING_LOCKED}
+        </p>
+      )}
       <FormError>{error}</FormError>
     </div>
   );

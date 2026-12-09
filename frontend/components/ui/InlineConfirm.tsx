@@ -12,6 +12,8 @@ import { Button } from "./Button";
  */
 export function InlineConfirm({
   subject,
+  verb = "Delete",
+  verbing = "deleting",
   armed,
   disabled,
   onArm,
@@ -19,6 +21,9 @@ export function InlineConfirm({
   onConfirm,
 }: {
   subject?: string;
+  /** The action's word ("Reject"); the default is "Delete". `verbing` is its -ing form, for Cancel. */
+  verb?: string;
+  verbing?: string;
   armed: boolean;
   disabled?: boolean;
   onArm: () => void;
@@ -45,9 +50,9 @@ export function InlineConfirm({
         variant="secondary"
         disabled={disabled}
         onClick={onArm}
-        aria-label={name("Delete")}
+        aria-label={name(verb)}
       >
-        Delete
+        {verb}
       </Button>
     );
   }
@@ -58,11 +63,11 @@ export function InlineConfirm({
         variant="danger"
         disabled={disabled}
         onClick={onConfirm}
-        aria-label={name("Confirm delete")}
+        aria-label={name(`Confirm ${verb.toLowerCase()}`)}
       >
-        Confirm delete
+        {`Confirm ${verb.toLowerCase()}`}
       </Button>
-      <Button variant="ghost" onClick={onCancel} aria-label={name("Cancel deleting")}>
+      <Button variant="ghost" onClick={onCancel} aria-label={name(`Cancel ${verbing}`)}>
         Cancel
       </Button>
     </>

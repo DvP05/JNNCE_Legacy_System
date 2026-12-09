@@ -180,6 +180,8 @@ export type PersonOut = {
 export type Me = {
   account: { email: string; role: string };
   person: PersonOut | null;
+  /** True while a claim awaits staff approval: the record is read-only. */
+  claim_pending: boolean;
 };
 
 export type ProfileCreate = {
@@ -375,7 +377,7 @@ export type PersonPreview = {
   batch_year: number;
   branch_code: string;
 };
-export type ClaimPreview = PersonPreview & { events: number };
+export type ClaimPreview = PersonPreview & { events: number; needs_usn: boolean };
 export type VouchGiven = {
   vouch_id: number;
   display_name: string;
@@ -388,7 +390,9 @@ export type ClaimConfirm = {
   confirm_adult: true;
   visibility: Visibility;
   consent_public_listing?: boolean;
+  usn: string | null;
 };
+export type ClaimConfirmOut = { status: "claimed" | "pending"; person: PersonOut };
 
 export function getTrust(): Promise<TrustOut> {
   return request("/api/me/trust");
@@ -418,7 +422,7 @@ export function previewClaim(token: string): Promise<ClaimPreview> {
   return postJson("/api/claim/preview", { token });
 }
 
-export function confirmClaim(body: ClaimConfirm): Promise<PersonOut> {
+export function confirmClaim(body: ClaimConfirm): Promise<ClaimConfirmOut> {
   return postJson("/api/claim/confirm", body);
 }
 
@@ -471,6 +475,30 @@ export function unverifyPerson(id: number): Promise<StaffPerson> {
 
 export function createClaimLink(id: number): Promise<VouchLinkOut> {
   return postJson(`/api/staff/people/${id}/claim-link`, {});
+}
+
+export type ClaimRequest = {
+  id: number;
+  person_id: number;
+  display_name: string;
+  batch_year: number;
+  claimant_email: string;
+  send_mode: "email" | "shared";
+  usn_matched: boolean;
+  email_matched: boolean;
+  created_at: string;
+};
+
+export function listClaimRequests(): Promise<ClaimRequest[]> {
+  return request("/api/staff/claims?status=pending");
+}
+
+export async function approveClaim(id: number): Promise<void> {
+  await postJson(`/api/staff/claims/${id}/approve`, {});
+}
+
+export async function rejectClaim(id: number): Promise<void> {
+  await postJson(`/api/staff/claims/${id}/reject`, {});
 }
 
 export async function publishExplainer(id: number): Promise<void> {

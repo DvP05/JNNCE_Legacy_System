@@ -21,6 +21,7 @@ export function EventForm({
   value: form,
   editing,
   busy,
+  locked = false,
   error,
   onChange,
   onSubmit,
@@ -29,6 +30,8 @@ export function EventForm({
   value: FormState;
   editing: boolean;
   busy: boolean;
+  /** Read-only (claim awaiting approval): every field and button is disabled. */
+  locked?: boolean;
   error: string | null;
   onChange: (patch: Partial<FormState>) => void;
   onSubmit: () => void;
@@ -44,7 +47,7 @@ export function EventForm({
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
-      <fieldset className="min-w-0 space-y-4">
+      <fieldset disabled={locked} className="min-w-0 space-y-4">
         <legend className="mb-4 font-display text-2xl font-bold tracking-[-0.02em] text-ink">
           {editing ? "Edit entry" : "Add to your timeline"}
         </legend>
@@ -164,7 +167,7 @@ export function EventForm({
           {editing ? "Save changes" : "Add to timeline"}
         </Button>
         {editing && (
-          <Button variant="secondary" onClick={onCancel} className="w-full sm:w-auto">
+          <Button variant="secondary" disabled={locked} onClick={onCancel} className="w-full sm:w-auto">
             Cancel edit
           </Button>
         )}
