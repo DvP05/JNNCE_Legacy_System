@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     invite_rate_per_minute: int = 20
     invite_daily_cap: int = 300
     invite_worker_enabled: bool = False
+    invite_worker_interval_seconds: int = 60
     login_per_email_per_hour: int = 5
     login_per_ip_per_hour: int = 20
     search_per_ip_per_minute: int = 60

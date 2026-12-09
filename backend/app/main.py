@@ -1,4 +1,6 @@
+import asyncio
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +15,7 @@ from app.explainers.routes import router as explainers_router
 from app.pathway.routes import router as pathway_router
 from app.pilot.erase_routes import router as erase_router
 from app.pilot.import_routes import router as import_router
+from app.pilot.invite_routes import router as invite_router
 from app.profile.routes import router as profile_router
 from app.explore.routes import router as explore_router
 from app.search.routes import router as search_router
@@ -30,7 +33,26 @@ def create_app() -> FastAPI:
         settings.smtp_host and settings.smtp_from
     ):
         raise RuntimeError("SMTP email backend needs SMTP_HOST and SMTP_FROM")
-    app = FastAPI(title="JNNCE Legacy System")
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        task = None
+        if settings.invite_worker_enabled:
+            from app.pilot import worker
+
+            worker.start_outbox_worker(app)
+            task = getattr(app.state, "outbox_task", None)
+        try:
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+
+    app = FastAPI(title="JNNCE Legacy System", lifespan=lifespan)
     if settings.secret_key == "dev-insecure-change-me":
         logging.getLogger("app").warning(
             "SECRET_KEY is the insecure dev default; set SECRET_KEY before deploying"
@@ -63,6 +85,7 @@ def create_app() -> FastAPI:
     app.include_router(search_router)
     app.include_router(explore_router)
     app.include_router(import_router)
+    app.include_router(invite_router)
     app.include_router(erase_router)
 
     return app
