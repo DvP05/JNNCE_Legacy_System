@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Literal
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -191,14 +191,16 @@ def record_wrong_usn(session: Session, link_id: int) -> None:
     unexpired) claim links are summed, and at MAX_WRONG_USN every live link is voided, so
     holding several links does not multiply the guesses. Reissuing restarts the count.
     """
-    person_id = session.execute(
+    person_id = session.scalar(select(SingleUseLink.person_id).where(SingleUseLink.id == link_id))
+    if person_id is None:
+        return
+    # Serialise concurrent wrong attempts across one person's links so none is undercounted.
+    session.scalar(select(Person.id).where(Person.id == person_id).with_for_update())
+    session.execute(
         update(SingleUseLink)
         .where(SingleUseLink.id == link_id)
         .values(failed_attempts=SingleUseLink.failed_attempts + 1)
-        .returning(SingleUseLink.person_id)
-    ).scalar_one_or_none()
-    if person_id is None:
-        return
+    )
     now = tokens.utcnow()
     live = (
         SingleUseLink.person_id == person_id,
@@ -208,7 +210,10 @@ def record_wrong_usn(session: Session, link_id: int) -> None:
     )
     total = session.scalar(select(func.coalesce(func.sum(SingleUseLink.failed_attempts), 0)).where(*live))
     if total is not None and total >= MAX_WRONG_USN:
-        session.execute(update(SingleUseLink).where(*live).values(expires_at=now))
+        # Only shared links (a null mode counts as shared): an emailed link takes no USN
+        # guesses, so a guesser must not be able to void the real invitee's email link.
+        shared = or_(SingleUseLink.send_mode.is_(None), SingleUseLink.send_mode != LinkSendMode.email)
+        session.execute(update(SingleUseLink).where(*live, shared).values(expires_at=now))
 
 
 # ---- staff approval queue ----

@@ -448,3 +448,31 @@ def test_export_csv_escapes_formula_names(staff_client, session):
     r = staff_client.get("/api/staff/invites/export.csv")
     names = [x[0] for x in list(csv.reader(io.StringIO(r.text)))[1:]]
     assert "'=HYPERLINK(\"x\")" in names and not any(n.startswith("=") for n in names)
+
+
+def test_budget_void_keeps_email_link_alive(staff_client, session, make_member_client):
+    from app.claims import service as claim_service
+    from tests.test_claim_identity import _email_link, _shared_link
+
+    _import(staff_client, session)
+    pid = _ids(session)["Asha Rao"]
+    _shared_link(staff_client, pid)
+    _shared_link(staff_client, pid)
+    email_tok = _email_link(session, pid)
+    shared = [l for l in _live_links(session, pid) if l.send_mode == LinkSendMode.shared]
+    assert len(shared) == 2
+    for l, n in ((shared[0], 3), (shared[1], 2)):
+        for _ in range(n):
+            claim_service.record_wrong_usn(session, l.id)
+        session.commit()
+    session.expire_all()
+    from app.auth import tokens
+
+    for l in _live_links(session, pid):
+        if l.send_mode == LinkSendMode.shared:
+            assert l.expires_at <= tokens.utcnow()
+        else:
+            assert l.expires_at > tokens.utcnow()
+    user = make_member_client("asha@example.com")
+    r = _confirm(user, email_tok)
+    assert r.status_code == 201 and r.json()["status"] == "claimed"
