@@ -16,6 +16,7 @@ from app.db import get_session
 from app.models import Account, AccountRole, Person
 from app.ratelimit import LOGIN_PER_EMAIL, LOGIN_PER_IP, client_ip, enforce, rate_limited
 from app.profile.schemas import PersonOut, person_out
+from app.profile.service import claim_pending
 
 router = APIRouter(prefix="/api")
 
@@ -32,6 +33,7 @@ class AccountOut(BaseModel):
 class MeOut(BaseModel):
     account: AccountOut
     person: PersonOut | None
+    claim_pending: bool = False
 
 
 @router.post(
@@ -125,4 +127,5 @@ def me(
     return MeOut(
         account=AccountOut(email=account.email, role=effective_role(account)),
         person=person_out(session, person) if person else None,
+        claim_pending=claim_pending(session, person.id) if person else False,
     )

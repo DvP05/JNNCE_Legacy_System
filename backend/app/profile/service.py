@@ -8,6 +8,8 @@ from app.entities import resolve_entity
 from app.models import (
     Account,
     Branch,
+    ClaimRequest,
+    ClaimStatus,
     Consent,
     ConsentPurpose,
     Entity,
@@ -25,10 +27,28 @@ from app.pilot.erase import suppress_person
 from app.profile.schemas import EventIn, EventOut, ProfileCreate, ProfilePatch
 
 
+CLAIM_WAITING = "Your claim is waiting for staff approval."
+
+
 class ProfileError(Exception):
     def __init__(self, status: int, detail: str) -> None:
         self.status = status
         self.detail = detail
+
+
+def claim_pending(session: Session, person_id: int | None) -> bool:
+    """True while a staff decision is outstanding for this person's claim."""
+    if person_id is None:
+        return False
+    return (
+        session.scalar(
+            select(ClaimRequest.id).where(
+                ClaimRequest.person_id == person_id,
+                ClaimRequest.status == ClaimStatus.pending,
+            )
+        )
+        is not None
+    )
 
 
 def _active_listing(session: Session, person_id: int) -> Consent | None:
@@ -107,6 +127,8 @@ def update_profile(session: Session, account: Account, payload: ProfilePatch) ->
     if person is None:
         raise ProfileError(404, "no profile")
     if payload.visibility == Visibility.public_campus:
+        if claim_pending(session, person.id):
+            raise ProfileError(409, CLAIM_WAITING)
         if _active_listing(session, person.id) is None:
             if not payload.consent_public_listing:
                 raise ProfileError(422, "public listing requires consent")
@@ -259,6 +281,10 @@ def erase_account(session: Session, account: Account, confirm: str) -> None:
         c.withdrawn_at = now
     session.flush()
     person_id = account.person_id
+    if claim_pending(session, person_id):
+        # An unverified claimant does not own the record: erase only their account
+        # (the pending ClaimRequest cascades) and leave the person unclaimed.
+        person_id = None
     if person_id is not None:
         suppress_person(session, person_id)
         event_ids = select(Event.id).where(Event.person_id == person_id)

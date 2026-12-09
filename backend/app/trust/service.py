@@ -16,6 +16,7 @@ from app.models import (
     Vouch,
 )
 from app.privacy import base_trusted, counted_person
+from app.profile.service import CLAIM_WAITING, claim_pending
 
 LINK_TTL = timedelta(days=7)
 MAX_OPEN_LINKS = 3
@@ -116,6 +117,9 @@ def confirm(session: Session, account: Account, raw: str) -> None:
     vouchee = session.get(Person, link.person_id)
     if voucher.id == vouchee.id:
         raise TrustError(422, "you can't vouch for yourself")
+    if claim_pending(session, voucher.id):
+        # an unverified claimant must not lend a pre-loaded record's trust to anyone
+        raise TrustError(409, CLAIM_WAITING)
     trusted = session.scalar(
         select(base_trusted()).select_from(Person).where(Person.id == voucher.id)
     )

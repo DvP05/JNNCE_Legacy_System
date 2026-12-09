@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.auth import tokens
-from app.models import LinkPurpose, SingleUseLink
+from app.models import LinkPurpose, LinkSendMode, SingleUseLink
 
 
 def _hash(raw: str) -> str:
@@ -21,6 +21,7 @@ def issue(
     person_id: int,
     created_by_account_id: int | None,
     ttl: timedelta,
+    send_mode: LinkSendMode | None = None,
 ) -> str:
     raw = secrets.token_urlsafe(32)
     now = tokens.utcnow()
@@ -32,6 +33,7 @@ def issue(
             created_by_account_id=created_by_account_id,
             created_at=now,
             expires_at=now + ttl,
+            send_mode=send_mode,
         )
     )
     session.flush()
