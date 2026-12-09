@@ -1,0 +1,21 @@
+usn,kind,name,company,domain,skills,semester
+4JN19CS001,internship,Web developer intern,Zoho,,HTML; CSS; JavaScript,6
+4JN19CS001,project,Library management system,,Web development,Java; MySQL,5
+4JN19CS001,certification,AWS Cloud Practitioner,,,,7
+4JN19CS002,internship,Backend intern,Razorpay,,Python; SQL,6
+4JN19CS002,project,Expense tracker,,Mobile apps,Flutter; Dart,6
+4JN19CS003,project,Sentiment analysis,,Machine learning,Python; Scikit-learn,7
+4JN19CS003,course,Machine Learning,,,Python,6
+4JN19CS003,honor,Dean's list,,,,4
+4JN19CS004,internship,Firmware intern,Bosch,,C; Embedded systems,6
+4JN19CS004,project,Smart irrigation,,Embedded systems,C; Arduino,5
+4JN19CS005,internship,API intern,Razorpay,,Python; Django,6
+4JN19CS005,project,Payment gateway demo,,Web development,Python; Django; PostgreSQL,7
+4JN19CS006,project,Campus map,,Mobile apps,Kotlin,6
+4JN19CS007,course,Data Structures,,,C,3
+4JN19CS008,project,Traffic prediction,,Machine learning,Python; Pandas,7
+4JN19CS008,certification,TensorFlow Developer,,,,7
+4JN19CS009,internship,Support intern,Wipro,,SQL,6
+4JN19CS010,internship,Developer intern,Zoho,,Java; SQL,6
+4JN19CS011,project,Chat application,,Web development,React; Node.js,6
+4JN19CS012,course,Operating Systems,,,C,5

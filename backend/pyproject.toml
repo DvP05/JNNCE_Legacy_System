@@ -11,6 +11,8 @@ dependencies = [
   "pydantic[email]>=2",
   "pydantic-settings",
   "itsdangerous>=2.2.0",
+  "openpyxl>=3.1.5",
+  "python-multipart>=0.0.34",
 ]
 
 [dependency-groups]
