@@ -18,11 +18,20 @@ class RateLimiter:
         self.window = window_seconds
         self._hits: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
+        self._last_sweep = time.monotonic()
+
+    def _sweep(self, now: float) -> None:
+        """Drop keys whose hits have all expired, so memory stays bounded."""
+        for k in [k for k, q in self._hits.items() if not q or now - q[-1] >= self.window]:
+            del self._hits[k]
+        self._last_sweep = now
 
     def hit(self, key: str) -> bool:
         """Record a request; False when `key` is over its limit."""
         now = time.monotonic()
         with self._lock:
+            if now - self._last_sweep >= self.window:
+                self._sweep(now)
             q = self._hits[key]
             while q and now - q[0] >= self.window:
                 q.popleft()
@@ -37,11 +46,8 @@ class RateLimiter:
 
 
 def client_ip(request: Request) -> str:
-    if settings.env == "production":
-        fwd = request.headers.get("x-forwarded-for", "")
-        first = fwd.split(",")[0].strip()
-        if first:
-            return first
+    """The peer address. X-Forwarded-For is never parsed here (clients control it);
+    behind a proxy, run uvicorn with --proxy-headers so the peer is already rewritten."""
     return request.client.host if request.client else "unknown"
 
 

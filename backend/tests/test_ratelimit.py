@@ -59,9 +59,29 @@ def test_claim_and_vouch_rate_limited(member_client):
     assert member_client.post("/api/vouch/preview", json={"token": "nope"}).status_code == 429
 
 
-def test_client_ip_trusts_forwarded_only_in_production(monkeypatch):
+def test_client_ip_ignores_forwarded_header(monkeypatch):
     req = SimpleNamespace(client=SimpleNamespace(host="10.0.0.1"),
                           headers={"x-forwarded-for": "203.0.113.5, 10.0.0.1"})
     assert client_ip(req) == "10.0.0.1"
     monkeypatch.setattr(app.config.settings, "env", "production")
-    assert client_ip(req) == "203.0.113.5"
+    assert client_ip(req) == "10.0.0.1"
+
+
+def test_forged_forwarded_for_shares_one_bucket(client):
+    for i in range(60):
+        r = client.get("/api/search", params={"q": "tcs"}, headers={"X-Forwarded-For": f"1.2.3.{i}"})
+        assert r.status_code != 429
+    r = client.get("/api/search", params={"q": "tcs"}, headers={"X-Forwarded-For": "9.9.9.9"})
+    assert r.status_code == 429
+
+
+def test_limiter_drops_expired_keys(monkeypatch):
+    import app.ratelimit as rlmod
+
+    now = [100.0]
+    monkeypatch.setattr(rlmod.time, "monotonic", lambda: now[0])
+    rl = RateLimiter(limit=1, window_seconds=10)
+    rl.hit("old")
+    now[0] += 11
+    rl.hit("new")
+    assert "old" not in rl._hits and "new" in rl._hits
