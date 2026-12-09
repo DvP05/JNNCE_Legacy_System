@@ -80,6 +80,8 @@ def production_problems(s: Settings) -> list[str]:
         problems.append("PUBLIC_BASE_URL")
     if s.allowed_origins != [s.public_base_url]:
         problems.append("ALLOWED_ORIGINS")
+    if s.k_min < 5:
+        problems.append("K_MIN")
     return problems
 
 

@@ -46,3 +46,8 @@ def test_seed_refuses_in_production(monkeypatch):
     monkeypatch.setattr(app.config.settings, "env", "production")
     with pytest.raises(SystemExit):
         app.seed.main()
+
+
+def test_low_k_min_flagged_in_production():
+    assert "K_MIN" in production_problems(Settings(**{**GOOD, "k_min": 4}))
+    assert "K_MIN" not in production_problems(Settings(**{**GOOD, "k_min": 5}))

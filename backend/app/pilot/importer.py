@@ -101,6 +101,8 @@ class ParsedFile:
     errors: list[RowError] = field(default_factory=list)
     # USN -> first row number of an events row that failed validation
     bad_event_usns: dict[str, int] = field(default_factory=dict)
+    # True when the upload carried at least one events row (even an invalid one)
+    events_provided: bool = False
 
 
 @dataclass
@@ -398,6 +400,7 @@ def parse_upload(files: list[tuple[str, bytes]]) -> ParsedFile:
     raw_events = _sheet_rows(
         "events", sheets.get("events", []), EVENT_COLUMNS, EVENTS_REQUIRED, errors
     )
+    parsed.events_provided = bool(raw_events)
     parsed.people = _validate_people(raw_people, errors)
     parsed.events = _validate_events(raw_events, errors, parsed.bad_event_usns)
     return parsed
@@ -443,7 +446,7 @@ def _event_specs(person: dict | None, events: list[dict]) -> list[dict]:
     """Incoming events as neutral specs: kind, entity (kind,name)|None, org, title, ..."""
     specs: list[dict] = []
     if person is not None and person["outcome"]:
-        sem, ch = person["outcome_semester"], None
+        sem, ch = person["outcome_semester"] or 8, None  # spec 6.4: blank means semester 8
         if person["outcome"] == "job":
             specs.append({
                 "kind": EventKind.job, "entity": (EntityKind.role, person["role"]),
@@ -488,10 +491,26 @@ def _spec_token(r: _Resolver, spec: dict):
     )
 
 
-def _stored_tokens(session: Session, person_id: int, only_non_outcome: bool) -> list:
+def _in_scope(kind: EventKind, scope: str) -> bool:
+    if scope == "outcome":
+        return kind in OUTCOME_KINDS
+    if scope == "non_outcome":
+        return kind not in OUTCOME_KINDS
+    return True
+
+
+def _scope(person_row: dict | None, events_provided: bool) -> str:
+    """Which stored events an upload replaces: events-only uploads replace non-outcome
+    events; people-only uploads replace outcome events; both replace everything."""
+    if person_row is None:
+        return "non_outcome"
+    return "all" if events_provided else "outcome"
+
+
+def _stored_tokens(session: Session, person_id: int, scope: str) -> list:
     out = []
     for ev in session.scalars(select(Event).where(Event.person_id == person_id)):
-        if only_non_outcome and ev.kind in OUTCOME_KINDS:
+        if not _in_scope(ev.kind, scope):
             continue
         sk = tuple(sorted(
             session.scalars(select(EventSkill.entity_id).where(EventSkill.event_id == ev.id)),
@@ -512,6 +531,7 @@ class _Item:
     events: list[dict]
     existing: Person | None = None
     contact: PersonContact | None = None
+    scope: str = "all"
 
 
 @dataclass
@@ -572,11 +592,13 @@ def _plan(session: Session, branch: Branch, parsed: ParsedFile) -> _Plan:
             continue
         evs = events_by_usn.get(usn, [])
         specs = _event_specs(person_row, evs)
+        scope = _scope(person_row, parsed.events_provided)
+        specs = [s for s in specs if _in_scope(s["kind"], scope)]
         tokens = sorted(_spec_token(resolver, s) for s in specs)
         if existing is None:
             action = "new"
         else:
-            same = _stored_tokens(session, existing.id, person_row is None) == tokens
+            same = _stored_tokens(session, existing.id, scope) == tokens
             if person_row is not None:
                 same = (
                     same
@@ -591,7 +613,7 @@ def _plan(session: Session, branch: Branch, parsed: ParsedFile) -> _Plan:
             result.updated += 1
         else:
             result.unchanged += 1
-        items.append(_Item(usn, action, person_row, specs, existing, contact))
+        items.append(_Item(usn, action, person_row, specs, existing, contact, scope))
     result.new_vocabulary = {
         k.value: sorted(v.values(), key=str.casefold) for k, v in resolver.new_names.items()
     }
@@ -604,10 +626,18 @@ def _is_erased(session: Session, usn: str) -> bool:
     ) is not None
 
 
+class BranchMissing(LookupError):
+    """The branch row does not exist (database not set up for it)."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(f"unknown branch {code}")
+        self.code = code
+
+
 def _branch(session: Session, code: str) -> Branch:
     branch = session.scalar(select(Branch).where(Branch.code == code))
     if branch is None:
-        raise LookupError(f"unknown branch {code}")
+        raise BranchMissing(code)
     return branch
 
 
@@ -646,10 +676,12 @@ def _write_events(session: Session, person: Person, specs: list[dict]) -> None:
     session.flush()
 
 
-def _delete_events(session: Session, person_id: int, only_non_outcome: bool) -> None:
+def _delete_events(session: Session, person_id: int, scope: str) -> None:
     q = select(Event.id).where(Event.person_id == person_id)
-    if only_non_outcome:
+    if scope == "non_outcome":
         q = q.where(Event.kind.notin_(list(OUTCOME_KINDS)))
+    elif scope == "outcome":
+        q = q.where(Event.kind.in_(list(OUTCOME_KINDS)))
     ids = list(session.scalars(q))
     if ids:
         session.execute(delete(EventSkill).where(EventSkill.event_id.in_(ids)))
@@ -686,7 +718,7 @@ def commit_import(
                     person.display_name = row["name"]
                     person.batch_year = row["batch_year"]
                     item.contact.email = row["email"]
-                _delete_events(session, person.id, only_non_outcome=row is None)
+                _delete_events(session, person.id, item.scope)
             _write_events(session, person, item.events)
         counts = {
             "new": plan.result.new, "updated": plan.result.updated,

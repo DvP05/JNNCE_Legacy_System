@@ -158,7 +158,7 @@ def queue_invites(session: Session, staff: Account, person_ids: list[int]) -> di
         session.execute(
             update(InviteOutbox)
             .where(InviteOutbox.person_id == pid, InviteOutbox.status == OutboxStatus.queued)
-            .values(status=OutboxStatus.failed, last_error=SUPERSEDED)
+            .values(status=OutboxStatus.failed, last_error=SUPERSEDED, link_url="")
         )
         session.add(
             InviteOutbox(
@@ -264,6 +264,7 @@ def drain_outbox(session: Session, sender: EmailSender, now: datetime) -> int:
             if not _still_claimable(session, person):
                 row.status = OutboxStatus.failed
                 row.last_error = NOT_CLAIMABLE
+                row.link_url = ""  # raw claim tokens are kept only while queued
                 continue
             body = BODY.format(
                 name=person.display_name,
@@ -276,10 +277,12 @@ def drain_outbox(session: Session, sender: EmailSender, now: datetime) -> int:
             except Exception as e:  # noqa: BLE001 - any send failure is recorded
                 row.status = OutboxStatus.failed
                 row.attempts += 1
-                row.last_error = str(e)[:500]
+                # Class name only: exception text from SMTP can contain the recipient address.
+                row.last_error = f"send failed: {type(e).__name__}"[:500]
             else:
                 row.status = OutboxStatus.sent
                 row.sent_at = now
                 sent += 1
+            row.link_url = ""  # raw claim tokens are kept only while queued
     session.commit()
     return sent

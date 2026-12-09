@@ -25,6 +25,13 @@ TEMPLATES = {
 }
 
 
+def _branch_missing() -> HTTPException:
+    return HTTPException(
+        status_code=409,
+        detail=f"The {PILOT_BRANCH} branch is not set up on this server. Ask the administrator.",
+    )
+
+
 @router.get("/template/{name}")
 def template(name: str, _staff: Account = Depends(current_staff)):
     if name not in TEMPLATES:
@@ -48,7 +55,10 @@ async def preview(
 ):
     uploads, _ = await _read(files)
     parsed = importer.parse_upload(uploads)
-    return importer.preview_import(session, PILOT_BRANCH, parsed).as_dict()
+    try:
+        return importer.preview_import(session, PILOT_BRANCH, parsed).as_dict()
+    except importer.BranchMissing:
+        raise _branch_missing() from None
 
 
 @router.post("/commit")
@@ -59,7 +69,10 @@ async def commit(
 ):
     uploads, names = await _read(files)
     parsed = importer.parse_upload(uploads)
-    return importer.commit_import(session, staff, PILOT_BRANCH, parsed, names).as_dict()
+    try:
+        return importer.commit_import(session, staff, PILOT_BRANCH, parsed, names).as_dict()
+    except importer.BranchMissing:
+        raise _branch_missing() from None
 
 
 @router.get("/batches")

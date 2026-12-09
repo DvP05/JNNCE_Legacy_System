@@ -93,6 +93,8 @@ def create_vouch_link(session: Session, account: Account) -> tuple[str, object]:
     # Lock the person row so concurrent creates can't exceed the open-link cap.
     person = _need_person(session, account)
     session.execute(select(Person.id).where(Person.id == person.id).with_for_update())
+    if claim_pending(session, person.id):
+        raise TrustError(409, CLAIM_WAITING)
     if _open_links(session, person.id) >= MAX_OPEN_LINKS:
         raise TrustError(429, "too many open vouch links")
     raw = links.issue(session, LinkPurpose.vouch, person.id, account.id, LINK_TTL)

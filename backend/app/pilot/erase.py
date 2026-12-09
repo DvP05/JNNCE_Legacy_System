@@ -30,7 +30,7 @@ def suppress_person(session: Session, person_id: int) -> None:
 
 
 def erase_imported_person(session: Session, staff: Account, person_id: int, confirm: str) -> None:
-    person = session.get(Person, person_id)
+    person = session.scalar(select(Person).where(Person.id == person_id).with_for_update())
     if person is None:
         raise HTTPException(status_code=404, detail="not found")
     if session.scalar(select(Account.id).where(Account.person_id == person_id)) is not None:

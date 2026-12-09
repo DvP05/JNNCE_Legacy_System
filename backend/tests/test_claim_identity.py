@@ -428,3 +428,9 @@ def test_member_cannot_list_or_decide_claims(staff_client, session, make_member_
     assert anon.get("/api/staff/claims").status_code == 401
     _durable(session)
     assert session.get(ClaimRequest, cid).status == ClaimStatus.pending
+
+
+def test_pending_claimant_cannot_create_vouch_link(staff_client, session, make_member_client):
+    pid, user = _pending(make_member_client, staff_client, session)
+    r = user.post("/api/me/vouch-links")
+    assert r.status_code == 409 and r.json() == WAITING

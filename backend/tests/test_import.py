@@ -407,3 +407,41 @@ def test_xlsx_blank_rows_hit_hard_cap():
     parsed = parse_upload([("d.xlsx", out.getvalue())])
     assert any("Too many rows" in e.message for e in parsed.errors)
     assert parsed.people == []
+
+
+def test_unknown_branch_is_a_clean_error_not_a_500(make_member_client, monkeypatch, session):
+    monkeypatch.setattr(settings, "admin_emails", ["boss@example.com"])
+    c = make_member_client("boss@example.com")  # no CSE branch row
+    for path in ("preview", "commit"):
+        r = c.post(f"/api/staff/import/{path}", files=files(GOOD, GOOD_EVENTS))
+        assert r.status_code == 409 and "not set up" in r.json()["detail"]
+
+
+def test_blank_outcome_semester_defaults_to_8(staff_client, session):
+    rows = [prow(usn="4JN19CS001", name="Asha Rao", batch_year="2023", outcome="job",
+                 company="Infosys", role="Software Engineer")]
+    commit(staff_client, files(rows))
+    ev = session.query(Event).filter_by(kind=EventKind.job).one()
+    assert ev.semester == 8
+
+
+def test_people_only_reimport_keeps_non_outcome_events(staff_client, session):
+    commit(staff_client, files(GOOD, GOOD_EVENTS))
+    kinds = lambda: sorted(e.kind.value for e in session.query(Event))  # noqa: E731
+    before = kinds()
+    # same people, no events file: nothing changed (preview and commit agree)
+    out = preview(staff_client, files(GOOD))
+    assert (out["updated"], out["unchanged"]) == (0, 3)
+    out = commit(staff_client, files(GOOD))
+    assert (out["updated"], out["unchanged"]) == (0, 3)
+    session.expire_all()
+    assert kinds() == before
+    # change only Asha's outcome: updated, internship stays, outcome replaced
+    changed = [GOOD[0][:]] + GOOD[1:]
+    changed[0][P_HEAD.index("company")] = "TCS"
+    out = commit(staff_client, files(changed))
+    assert (out["updated"], out["unchanged"]) == (1, 2)
+    session.expire_all()
+    asha = session.query(Person).filter_by(display_name="Asha Rao").one()
+    got = sorted(e.kind.value for e in session.query(Event).filter_by(person_id=asha.id))
+    assert got == ["internship", "job"]

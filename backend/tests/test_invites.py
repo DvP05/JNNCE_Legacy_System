@@ -92,10 +92,15 @@ def test_resend_supersedes_old_link_and_queued_row(staff_client, session):
     rows = session.query(InviteOutbox).order_by(InviteOutbox.id).all()
     assert [r.status for r in rows] == [OutboxStatus.failed, OutboxStatus.queued]
     assert rows[0].last_error == "superseded by a newer invite"
+    assert rows[0].link_url == ""
+    queued_link = rows[1].link_url
+    assert queued_link
     rec = Recorder()
     assert invites.drain_outbox(session, rec, NOW) == 1
     assert len(rec.sent) == 1
-    assert rec.sent[0][2].count(rows[1].link_url) == 1
+    assert rec.sent[0][2].count(queued_link) == 1
+    session.expire_all()
+    assert session.query(InviteOutbox).order_by(InviteOutbox.id).all()[1].link_url == ""
 
 
 def test_drain_respects_rate_and_daily_cap(session, staff_client, monkeypatch):
@@ -179,7 +184,7 @@ def test_send_failure_marked_failed_not_dropped(session, staff_client):
     class Flaky(Recorder):
         def send(self, to, subject, body):
             if to == "p0@example.com":
-                raise RuntimeError("x" * 600)
+                raise RuntimeError("550 p0@example.com rejected " + "x" * 600)
             super().send(to, subject, body)
 
     rec = Flaky()
@@ -187,7 +192,9 @@ def test_send_failure_marked_failed_not_dropped(session, staff_client):
     session.expire_all()
     bad, good = session.query(InviteOutbox).order_by(InviteOutbox.id).all()
     assert bad.status == OutboxStatus.failed and bad.attempts == 1
-    assert len(bad.last_error) == 500 and bad.sent_at is None
+    assert bad.last_error == "send failed: RuntimeError" and "@" not in bad.last_error
+    assert bad.sent_at is None and bad.link_url == ""
+    assert session.query(InviteOutbox).filter_by(status=OutboxStatus.failed).count() == 1
     assert good.status == OutboxStatus.sent and good.sent_at == NOW
 
 
@@ -251,10 +258,10 @@ def test_invite_email_body_exact(staff_client, session):
     _import(staff_client, session)
     ravi = _ids(session)["Ravi K"]
     staff_client.post("/api/staff/invites/send", json={"person_ids": [ravi]})
+    link = session.query(InviteOutbox).one().link_url
     rec = Recorder()
     invites.drain_outbox(session, rec, NOW)
     to, subject, body = rec.sent[0]
-    link = session.query(InviteOutbox).one().link_url
     assert to == "ravi@example.com"
     assert subject == "Your JNNCE Legacy record is ready to claim"
     assert body == (
