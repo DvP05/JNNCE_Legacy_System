@@ -149,9 +149,12 @@ def test_wrong_usn_attempts_are_rate_limited(staff_client, session, make_member_
     pid = _import(staff_client, session)
     token = _shared_link(staff_client, pid)
     user = make_member_client("x@example.com")
+    limit = settings.claim_per_ip_per_10min
     codes = [_confirm(user, token, usn=f"4JN19CS{i:03d}").status_code for i in range(100, 125)]
-    assert codes[:settings.claim_per_ip_per_10min] == [422] * settings.claim_per_ip_per_10min
-    assert codes[-1] == 429
+    # 5 wrong USNs, then the link is void (400), then the per-IP limiter (429)
+    assert codes[:5] == [422] * 5
+    assert codes[5:limit] == [400] * (limit - 5)
+    assert codes[limit:] == [429] * (25 - limit)
     assert _confirm(user, token, usn="4JN19CS001").status_code == 429
 
 
@@ -169,8 +172,97 @@ def test_pending_person_stays_aggregate_only_and_cannot_go_public(
     acct = session.query(Account).filter_by(email="stranger@example.com").one()
     purposes = {c.purpose.value for c in session.query(Consent).filter_by(account_id=acct.id)}
     assert purposes == {"profile_storage"}
-    # staying aggregate_only is fine
-    assert user.patch("/api/me/profile", json={"visibility": "aggregate_only"}).status_code == 200
+    # R6: no profile edit of any kind while pending
+    for patch in ({"visibility": "aggregate_only"}, {"display_name": "Someone Else"}):
+        r = user.patch("/api/me/profile", json=patch)
+        assert r.status_code == 409 and r.json() == WAITING
+    _durable(session)
+    assert session.get(Person, pid).display_name == "Asha Rao"
+
+
+def test_pending_claimant_can_view_but_not_edit_events(staff_client, session, make_member_client):
+    pid, user = _pending(make_member_client, staff_client, session)
+    evs = user.get("/api/me/events")
+    assert evs.status_code == 200 and len(evs.json()) == 2  # viewing is fine
+    before = sorted((e["id"], e["kind"], e["name"]) for e in evs.json())
+    ev_id = evs.json()[0]["id"]
+    new_ev = {"kind": "job", "name": "Data Analyst", "org_name": "Acme"}
+    for r in (
+        user.post("/api/me/events", json=new_ev),
+        user.patch(f"/api/me/events/{ev_id}", json=new_ev),
+        user.delete(f"/api/me/events/{ev_id}"),
+    ):
+        assert r.status_code == 409 and r.json() == WAITING
+    _durable(session)
+    after = sorted((e["id"], e["kind"], e["name"]) for e in user.get("/api/me/events").json())
+    assert after == before
+
+
+def test_pending_claimant_cannot_write_or_delete_explainers(
+    staff_client, session, make_member_client
+):
+    from app.models import Entity, EntityKind, ExplainerStatus, RoleExplainer
+
+    pid, user = _pending(make_member_client, staff_client, session)
+    body = "I spend most mornings cleaning data and the afternoons talking to people. " * 2
+    r = user.post("/api/me/explainers", json={"role_key": "software-engineer", "body": body})
+    assert r.status_code == 409 and r.json() == WAITING
+    role = session.query(Entity).filter_by(kind=EntityKind.role).first()
+    ex = RoleExplainer(author_person_id=pid, role_entity_id=role.id, body=body,
+                       status=ExplainerStatus.pending)
+    session.add(ex)
+    session.commit()
+    ex_id = ex.id
+    r = user.delete(f"/api/me/explainers/{ex_id}")
+    assert r.status_code == 409 and r.json() == WAITING
+    _durable(session)
+    assert session.get(RoleExplainer, ex_id) is not None
+
+
+def test_pending_claim_without_public_consent_still_reaches_pending(
+    staff_client, session, make_member_client
+):
+    pid = _import(staff_client, session)
+    token = _shared_link(staff_client, pid)
+    user = make_member_client("x@example.com")
+    r = _confirm(user, token, usn="4JN19CS001", consent_public_listing=False)
+    assert r.status_code == 201, r.text
+    assert r.json()["status"] == "pending"
+    assert r.json()["person"]["visibility"] == "aggregate_only"
+
+
+def test_shared_link_records_email_match(staff_client, session, make_member_client):
+    pid = _import(staff_client, session)
+    token = _shared_link(staff_client, pid)
+    user = make_member_client("Asha@Example.com")
+    assert _confirm(user, token, usn="4JN19CS001").json()["status"] == "pending"
+    _durable(session)
+    cr = session.query(ClaimRequest).one()
+    assert cr.usn_matched is True and cr.email_matched is True
+
+
+def test_link_is_void_after_five_wrong_usns(staff_client, session, make_member_client):
+    pid = _import(staff_client, session)
+    token = _shared_link(staff_client, pid)
+    user = make_member_client("x@example.com")
+    for i in range(4):
+        assert _confirm(user, token, usn=f"4JN19CS{900 + i}").json() == WRONG_USN
+    # the count is durable even though each failed confirm rolls back
+    _durable(session)
+    assert session.query(SingleUseLink).filter_by(person_id=pid).one().failed_attempts == 4
+    assert user.post("/api/claim/preview", json={"token": token}).status_code == 200
+    assert _confirm(user, token, usn="4JN19CS999").json() == WRONG_USN  # 5th
+    bad = {"detail": "link invalid or expired"}
+    assert user.post("/api/claim/preview", json={"token": token}).json() == bad
+    r = _confirm(user, token, usn="4JN19CS001")  # even the right USN now
+    assert r.status_code == 400 and r.json() == bad
+    _durable(session)
+    assert session.get(Person, pid).claimed is False
+    assert session.query(ClaimRequest).count() == 0
+    assert user.get("/api/me").json()["person"] is None
+    # staff can issue a fresh link
+    fresh = _shared_link(staff_client, pid)
+    assert _confirm(user, fresh, usn="4JN19CS001").json()["status"] == "pending"
 
 
 def test_pending_person_never_named_publicly(staff_client, session, make_member_client):
@@ -183,6 +275,11 @@ def test_pending_person_never_named_publicly(staff_client, session, make_member_
         json={"branch_code": "CSE", "semester": 8, "items": ["Python", "SQL", "Zoho"]},
     )
     assert "Asha Rao" not in twins.text and f'"person_id":{pid}' not in twins.text
+    pathway = anon.get("/api/branches/CSE/roles/software-engineer/pathway")
+    assert pathway.status_code in (200, 404)
+    assert "Asha Rao" not in pathway.text
+    if pathway.status_code == 200:
+        assert pathway.json()["seniors"] == []
 
 
 def test_pending_claimant_cannot_vouch(staff_client, session, make_member_client):
@@ -243,6 +340,11 @@ def test_staff_approve_then_member_can_go_public(staff_client, session, make_mem
     assert r.status_code == 200, r.text
     _durable(session)
     assert session.get(Person, pid).visibility == Visibility.public_campus
+    # now a public holder: the role is listed (a cohort of one stays below K_MIN for seniors)
+    anon = staff_client.__class__(staff_client.app)
+    assert any(r["name"] == "Software Engineer" for r in anon.get("/api/branches/CSE/roles").json())
+    # and approved members may edit again
+    assert user.patch("/api/me/profile", json={"display_name": "Asha R"}).status_code == 200
     assert staff_client.post(f"/api/staff/claims/{row['id']}/approve").json() == {
         "detail": "Already decided."
     }

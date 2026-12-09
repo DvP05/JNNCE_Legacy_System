@@ -33,7 +33,6 @@ class ClaimConfirmIn(BaseModel):
     usn: str | None = Field(default=None, max_length=32)
 
 
-
 class ClaimConfirmOut(BaseModel):
     status: Literal["claimed", "pending"]
     person: PersonOut

@@ -378,6 +378,8 @@ class SingleUseLink(Base):
     send_mode: Mapped[LinkSendMode | None] = mapped_column(
         _enum(LinkSendMode, "link_send_mode"), nullable=True
     )
+    # wrong USNs given against this (claim) link; the link is voided at the limit
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class RoleExplainer(Base):

@@ -77,6 +77,11 @@ def confirm(
             body.consent_public_listing,
             body.usn,
         )
+    except service.WrongUsn as e:
+        session.rollback()
+        service.record_wrong_usn(session, e.link_id)
+        session.commit()
+        raise _fail(e)
     except service.ClaimError as e:
         session.rollback()
         raise _fail(e)

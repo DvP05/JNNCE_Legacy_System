@@ -126,9 +126,8 @@ def update_profile(session: Session, account: Account, payload: ProfilePatch) ->
     person = session.get(Person, account.person_id) if account.person_id else None
     if person is None:
         raise ProfileError(404, "no profile")
+    _not_pending(session, person.id)
     if payload.visibility == Visibility.public_campus:
-        if claim_pending(session, person.id):
-            raise ProfileError(409, CLAIM_WAITING)
         if _active_listing(session, person.id) is None:
             if not payload.consent_public_listing:
                 raise ProfileError(422, "public listing requires consent")
@@ -171,8 +170,20 @@ def _person(session: Session, account: Account) -> Person:
     return person
 
 
-def _own_event(session: Session, account: Account, event_id: int) -> Event:
+def _not_pending(session: Session, person_id: int) -> None:
+    """R6: a pending claimant may view the imported record but not edit it."""
+    if claim_pending(session, person_id):
+        raise ProfileError(409, CLAIM_WAITING)
+
+
+def _writable_person(session: Session, account: Account) -> Person:
     person = _person(session, account)
+    _not_pending(session, person.id)
+    return person
+
+
+def _own_event(session: Session, account: Account, event_id: int) -> Event:
+    person = _writable_person(session, account)
     ev = session.scalar(select(Event).where(Event.id == event_id, Event.person_id == person.id))
     if ev is None:
         raise ProfileError(404, "event not found")
@@ -252,7 +263,7 @@ def list_events(session: Session, account: Account) -> list[Event]:
 
 
 def create_event(session: Session, account: Account, payload: EventIn) -> Event:
-    person = _person(session, account)
+    person = _writable_person(session, account)
     ev = Event(person_id=person.id, kind=payload.kind)
     _apply(session, ev, payload)
     return ev

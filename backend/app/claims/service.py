@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -22,23 +22,32 @@ from app.models import (
     Person,
     PersonContact,
     PersonOrigin,
+    SingleUseLink,
     Visibility,
 )
 from app.pilot.usn import normalize_usn
 from app.profile import service as profile_service
-from app.profile.service import claim_pending  # noqa: F401  (re-exported)
 
 CLAIM_TTL = timedelta(days=14)
 BAD_LINK = "link invalid or expired"
 WRONG_USN = "That USN doesn't match this record."
 ALREADY_DECIDED = "Already decided."
 STAFF_LIST_LIMIT = 500
+MAX_WRONG_USN = 5  # wrong USNs per claim link before it is voided
 
 
 class ClaimError(Exception):
     def __init__(self, status: int, detail: str) -> None:
         self.status = status
         self.detail = detail
+
+
+class WrongUsn(ClaimError):
+    """A wrong or missing USN; the route records it against the link after rolling back."""
+
+    def __init__(self, link_id: int) -> None:
+        super().__init__(422, WRONG_USN)
+        self.link_id = link_id
 
 
 @dataclass
@@ -119,29 +128,31 @@ def confirm(
     person = _live_person(session, raw)
     if locked.person_id is not None:
         raise ClaimError(409, "your account already has a profile")
-    try:
-        profile_service.validate_consent_rules(visibility, consent_public_listing)
-    except profile_service.ProfileError as e:
-        raise ClaimError(e.status, e.detail)
 
     contact = session.get(PersonContact, person.id)
     pending_request: ClaimRequest | None = None
     if contact is not None:
+        email_matched = bool(contact.email) and tokens.normalize_email(
+            account.email
+        ) == tokens.normalize_email(contact.email)
         if _is_email_mode(link):
-            email_matched = bool(contact.email) and tokens.normalize_email(
-                account.email
-            ) == tokens.normalize_email(contact.email)
             if not email_matched:
                 pending_request = ClaimRequest(
                     send_mode=LinkSendMode.email, usn_matched=False, email_matched=False
                 )
         else:
             if not _usn_matches(contact, usn):
-                # The link stays unused; the route's CLAIM_PER_IP limiter counts this attempt.
-                raise ClaimError(422, WRONG_USN)
+                # The link stays unused. The route records the attempt against the link
+                # (voided after MAX_WRONG_USN), and CLAIM_PER_IP counts it too.
+                raise WrongUsn(link.id)
             pending_request = ClaimRequest(
-                send_mode=LinkSendMode.shared, usn_matched=True, email_matched=False
+                send_mode=LinkSendMode.shared, usn_matched=True, email_matched=email_matched
             )
+    if pending_request is None:
+        try:
+            profile_service.validate_consent_rules(visibility, consent_public_listing)
+        except profile_service.ProfileError as e:
+            raise ClaimError(e.status, e.detail)
 
     used = links.consume(session, LinkPurpose.claim, raw, account.id)
     if used is None:
@@ -171,6 +182,22 @@ def confirm(
     return ClaimOutcome(
         status="pending" if pending_request is not None else "claimed", person=person
     )
+
+
+def record_wrong_usn(session: Session, link_id: int) -> None:
+    """Count a wrong USN against the link; void it at MAX_WRONG_USN. Caller commits."""
+    attempts = session.execute(
+        update(SingleUseLink)
+        .where(SingleUseLink.id == link_id)
+        .values(failed_attempts=SingleUseLink.failed_attempts + 1)
+        .returning(SingleUseLink.failed_attempts)
+    ).scalar_one_or_none()
+    if attempts is not None and attempts >= MAX_WRONG_USN:
+        session.execute(
+            update(SingleUseLink)
+            .where(SingleUseLink.id == link_id, SingleUseLink.used_at.is_(None))
+            .values(expires_at=tokens.utcnow())
+        )
 
 
 # ---- staff approval queue ----
