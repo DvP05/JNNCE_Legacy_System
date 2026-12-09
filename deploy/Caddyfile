@@ -1,0 +1,23 @@
+# SITE_ADDRESS is the public hostname (Caddy then gets a Let's Encrypt certificate itself),
+# or ":80" for plain HTTP (CI only).
+# No trusted_proxies here on purpose: Caddy overwrites any client-supplied X-Forwarded-For with
+# the real peer address, which the API uses for rate limiting.
+{$SITE_ADDRESS} {
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

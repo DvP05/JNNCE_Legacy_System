@@ -1,0 +1,99 @@
+name: deploy-smoke
+
+on:
+  push:
+    branches: [main, phase-4-pilot]
+  pull_request:
+    branches: [main]
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write production .env
+        working-directory: deploy
+        run: |
+          cat > .env <<EOF2
+          SITE_ADDRESS=:80
+          PUBLIC_BASE_URL=https://legacy.example.edu
+          ALLOWED_ORIGINS=https://legacy.example.edu
+          SECRET_KEY=ci-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz
+          POSTGRES_PASSWORD=ci0password0123
+          DATABASE_URL=postgresql+psycopg://legacy:ci0password0123@db:5432/legacy
+          ADMIN_EMAILS=hod@example.edu
+          EMAIL_BACKEND=smtp
+          SMTP_HOST=smtp.invalid
+          SMTP_PORT=587
+          SMTP_USERNAME=ci
+          SMTP_PASSWORD=ci
+          SMTP_FROM=legacy@example.edu
+          SMTP_STARTTLS=true
+          INVITE_RATE_PER_MINUTE=20
+          INVITE_DAILY_CAP=300
+          BACKUP_DIR=./backups
+          COOKIE_SECURE=true
+          SEARCH_PER_IP_PER_MINUTE=3
+          EOF2
+
+      - name: Build and start the stack
+        run: docker compose -f deploy/compose.yml up -d --build --wait --wait-timeout 300
+
+      - name: Health and home page
+        run: |
+          curl -fsS http://localhost/api/health | grep -q '"status":"ok"'
+          curl -fsS http://localhost/api/health | grep -q '"db":"ok"'
+          curl -fsS http://localhost/ | grep -q 'JNNCE Legacy'
+          curl -fsSI http://localhost/ | grep -i 'x-frame-options: DENY'
+
+      - name: Forged X-Forwarded-For does not bypass rate limits
+        run: |
+          # Limit is 3/min per client address per worker (2 workers), so at most 2*3+1 hits
+          # from ONE real address must produce a 429. If the API keyed on the forged header
+          # (or on Caddy's own address for everyone) this would not behave as asserted.
+          got429=0
+          for i in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Forwarded-For: 10.9.$i.$i" "http://localhost/api/search?q=ci")
+            echo "request $i (forged 10.9.$i.$i): $code"
+            [ "$code" = "429" ] && got429=1
+          done
+          [ "$got429" = "1" ] || { echo "no 429: forged X-Forwarded-For changed rate-limit bucketing"; exit 1; }
+          # The api container must not be reachable from the host.
+          if curl -s --max-time 3 http://localhost:8000/api/health; then echo "api port is published"; exit 1; fi
+          # Access log: client address must be neither a forged value nor Caddy's own address,
+          # i.e. uvicorn rewrote it from Caddy's X-Forwarded-For to the real peer (docker gateway).
+          logs=$(docker compose -f deploy/compose.yml logs api | grep 'GET /api/search')
+          echo "$logs" | head -3
+          if echo "$logs" | grep -q ' 10\.9\.'; then echo "forged address reached the API"; exit 1; fi
+          proxy_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose -f deploy/compose.yml ps -q proxy)")
+          echo "proxy ip: $proxy_ip"
+          if echo "$logs" | grep -q " $proxy_ip:"; then echo "API sees Caddy's address, not the client's"; exit 1; fi
+
+      - name: Backup once
+        run: |
+          docker compose -f deploy/compose.yml exec -T backup /bin/sh /backup.sh once
+          ls -l deploy/backups
+          test -n "$(ls deploy/backups/legacy-*.dump)"
+
+      - name: Restore into a fresh Postgres
+        run: |
+          dump=$(ls deploy/backups/legacy-*.dump | head -1)
+          docker run -d --name restore-test -e POSTGRES_PASSWORD=x postgres:16-alpine
+          for i in $(seq 1 30); do docker exec restore-test pg_isready -U postgres && break; sleep 2; done
+          sleep 3
+          docker exec restore-test createdb -U postgres legacy
+          docker cp "$dump" restore-test:/tmp/restore.dump
+          docker exec restore-test pg_restore -U postgres -d legacy --no-owner /tmp/restore.dump
+          docker exec restore-test psql -U postgres -d legacy -tAc "select version_num from alembic_version" | tee /dev/stderr | grep -q .
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f deploy/compose.yml logs --tail 100
+
+      - name: Tear down
+        if: always()
+        run: |
+          docker rm -f restore-test || true
+          docker compose -f deploy/compose.yml down -v
