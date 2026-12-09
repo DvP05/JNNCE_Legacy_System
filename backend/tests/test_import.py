@@ -330,3 +330,80 @@ def test_no_usn_or_email_in_public_responses(staff_client, session):
     for needle in ["4jn19cs", "asha@example.com", "ravi@example.com", "asha rao"]:
         assert needle not in blob
     assert json.loads(bodies[0]) is not None
+
+
+def test_bad_event_row_holds_back_update(staff_client, session):
+    commit(staff_client, files(GOOD, GOOD_EVENTS))
+    before = session.query(Event).count()
+    bad = GOOD_EVENTS[:1] + [erow(usn="4JN19CS001", kind="bogus", name="x")]
+    out = commit(staff_client, files(GOOD, bad + GOOD_EVENTS[1:]))
+    assert out["skipped_errors"] == 1 and out["updated"] == 0
+    assert any(
+        e["sheet"] == "people" and e["row"] == 2 and e["message"].startswith("Not updated")
+        for e in out["errors"]
+    )
+    session.expire_all()
+    assert session.query(Event).count() == before
+
+
+def test_bad_event_row_still_creates_new_person(staff_client, session):
+    bad = GOOD_EVENTS[:1] + [erow(usn="4JN19CS001", kind="bogus", name="x")]
+    out = commit(staff_client, files(GOOD[:1], bad))
+    assert out["new"] == 1 and out["skipped_errors"] == 0
+    assert session.query(Event).count() == 2  # job + valid internship
+
+
+def test_events_only_bad_row_holds_back(staff_client, session):
+    commit(staff_client, files(GOOD, GOOD_EVENTS))
+    before = session.query(Event).count()
+    out = commit(staff_client, files([], [erow(usn="4JN19CS002", kind="bogus", name="x")]))
+    assert out["skipped_errors"] == 1
+    assert session.query(Event).count() == before
+
+
+def test_non_import_person_not_overwritten(staff_client, session):
+    commit(staff_client, files(GOOD[:1]))
+    p = session.query(Person).one()
+    p.origin = PersonOrigin.seed
+    session.commit()
+    changed = GOOD[0][:]
+    changed[P_HEAD.index("name")] = "Other"
+    out = commit(staff_client, files([changed]))
+    assert out["skipped_claimed"] == 1 and out["updated"] == 0
+    session.expire_all()
+    assert session.get(Person, p.id).display_name == "Asha Rao"
+
+
+def test_duplicate_flagged_after_errored_first_row(staff_client):
+    people = [
+        prow(usn="4JN19CS001", name="", batch_year="2022"),
+        prow(usn="4JN19CS001", name="B", batch_year="2022"),
+    ]
+    out = preview(staff_client, files(people))
+    msgs = {(e["row"], e["message"]) for e in out["errors"]}
+    assert (3, "Duplicate USN in this file (first seen on row 2).") in msgs
+
+
+def test_events_only_erased_usn_counts(staff_client, session):
+    session.add(ErasedUsn(usn_hmac=usn_hmac("4JN19CS005")))
+    session.commit()
+    ev = [erow(usn="4JN19CS005", kind="project", name="X", domain="Web"),
+          erow(usn="4JN19CS005", kind="course", name="Y")]
+    out = preview(staff_client, files([], ev))
+    assert out["skipped_erased"] == 1 and out["errors"] == []
+
+
+def test_xlsx_blank_rows_hit_hard_cap():
+    from app.pilot.importer import HARD_ROW_CAP
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "people"
+    ws.append(P_HEAD)
+    for i in range(2, HARD_ROW_CAP + 50):
+        ws.cell(row=i, column=1, value=" ")
+    out = io.BytesIO()
+    wb.save(out)
+    parsed = parse_upload([("d.xlsx", out.getvalue())])
+    assert any("Too many rows" in e.message for e in parsed.errors)
+    assert parsed.people == []

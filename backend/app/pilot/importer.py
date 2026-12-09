@@ -47,6 +47,7 @@ EVENT_COLUMNS = ["usn", "kind", "name", "company", "domain", "skills", "semester
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 5000
 MAX_TEXT = 200
+HARD_ROW_CAP = 20000  # every row, blank or not, per sheet
 
 PEOPLE_REQUIRED = ["usn", "name", "batch_year"]
 EVENTS_REQUIRED = ["usn", "kind", "name"]
@@ -98,6 +99,8 @@ class ParsedFile:
     people: list[dict] = field(default_factory=list)
     events: list[dict] = field(default_factory=list)
     errors: list[RowError] = field(default_factory=list)
+    # USN -> first row number of an events row that failed validation
+    bad_event_usns: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -107,6 +110,7 @@ class ImportPreview:
     unchanged: int = 0
     skipped_claimed: int = 0
     skipped_erased: int = 0
+    skipped_errors: int = 0
     errors: list[RowError] = field(default_factory=list)
     new_vocabulary: dict[str, list[str]] = field(default_factory=dict)
 
@@ -115,6 +119,10 @@ class ImportPreview:
 
 
 # --------------------------------------------------------------------------- parsing
+
+
+class _TooManyRows(Exception):
+    pass
 
 
 def _cell(v) -> str:
@@ -154,6 +162,8 @@ def _read_xlsx(data: bytes) -> dict[str, list[list[str]]]:
             rows: list[list[str]] = []
             nonblank = 0
             for values in ws.iter_rows(values_only=True):
+                if len(rows) >= HARD_ROW_CAP:
+                    raise _TooManyRows
                 row = [_cell(v) for v in values]
                 if any(row):
                     nonblank += 1
@@ -215,6 +225,8 @@ def _validate_people(raw: list[dict], errors: list[RowError]) -> list[dict]:
             err("usn", MSG_USN)
         elif usn in seen:
             err("usn", f"Duplicate USN in this file (first seen on row {seen[usn]}).")
+        else:
+            seen[usn] = n
         _check_text_into(d, errs, n)
         if not d["name"]:
             err("name", MSG_REQUIRED)
@@ -255,7 +267,6 @@ def _validate_people(raw: list[dict], errors: list[RowError]) -> list[dict]:
         if errs:
             errors.extend(errs)
             continue
-        seen[usn] = n
         out.append({
             "usn": usn, "name": d["name"], "email": email or None, "batch_year": year,
             "outcome": outcome, "company": d["company"], "role": d["role"],
@@ -280,7 +291,9 @@ def _keyable(name: str) -> bool:
     return True
 
 
-def _validate_events(raw: list[dict], errors: list[RowError]) -> list[dict]:
+def _validate_events(
+    raw: list[dict], errors: list[RowError], bad_usns: dict[str, int]
+) -> list[dict]:
     out: list[dict] = []
     for d in raw:
         n = d["_row"]
@@ -330,6 +343,8 @@ def _validate_events(raw: list[dict], errors: list[RowError]) -> list[dict]:
                 break
         if errs:
             errors.extend(errs)
+            if usn and is_valid_usn(usn):
+                bad_usns.setdefault(usn, n)
             continue
         out.append({
             "usn": usn, "kind": EVENT_KINDS[kind], "title": name,
@@ -367,6 +382,10 @@ def parse_upload(files: list[tuple[str, bytes]]) -> ParsedFile:
                     )
             else:
                 errors.append(RowError(fname, 0, None, "Use an .xlsx or .csv file."))
+        except _TooManyRows:
+            errors.append(
+                RowError(fname, 0, None, f"Too many rows (max {MAX_ROWS} per sheet).")
+            )
         except Exception:  # corrupt/hostile upload: report, never 500
             errors.append(RowError(fname, 0, None, "Could not read this file."))
     if "people" not in sheets and "events" not in sheets:
@@ -380,7 +399,7 @@ def parse_upload(files: list[tuple[str, bytes]]) -> ParsedFile:
         "events", sheets.get("events", []), EVENT_COLUMNS, EVENTS_REQUIRED, errors
     )
     parsed.people = _validate_people(raw_people, errors)
-    parsed.events = _validate_events(raw_events, errors)
+    parsed.events = _validate_events(raw_events, errors, parsed.bad_event_usns)
     return parsed
 
 
@@ -508,7 +527,7 @@ def _plan(session: Session, branch: Branch, parsed: ParsedFile) -> _Plan:
     resolver = _Resolver(session)
 
     contacts: dict[str, PersonContact] = {}
-    wanted = set(people) | {e["usn"] for e in parsed.events}
+    wanted = set(people) | {e["usn"] for e in parsed.events} | set(parsed.bad_event_usns)
     if wanted:
         for c in session.scalars(
             select(PersonContact).where(
@@ -517,23 +536,39 @@ def _plan(session: Session, branch: Branch, parsed: ParsedFile) -> _Plan:
         ):
             contacts[c.usn] = c
 
+    erased_only: set[str] = set()
     for e in parsed.events:
         if e["usn"] not in people and e["usn"] not in contacts:
-            if not _is_erased(session, e["usn"]):
+            if _is_erased(session, e["usn"]):
+                erased_only.add(e["usn"])
+            else:
                 result.errors.append(RowError("events", e["row"], "usn", MSG_NO_PERSON))
             continue
         events_by_usn.setdefault(e["usn"], []).append(e)
 
     items: list[_Item] = []
-    for usn in sorted(set(people) | set(events_by_usn)):
+    usns = set(people) | set(events_by_usn) | erased_only
+    usns |= {u for u in parsed.bad_event_usns if u in contacts}
+    for usn in sorted(usns):
         if _is_erased(session, usn):
             result.skipped_erased += 1
             continue
         contact = contacts.get(usn)
         person_row = people.get(usn)
         existing = session.get(Person, contact.person_id) if contact else None
-        if existing is not None and existing.claimed:
+        if existing is not None and (existing.claimed or existing.origin != PersonOrigin.import_):
             result.skipped_claimed += 1
+            continue
+        if existing is not None and usn in parsed.bad_event_usns:
+            # Never replace stored events with a partial set.
+            result.skipped_errors += 1
+            row = person_row["row"] if person_row else parsed.bad_event_usns[usn]
+            result.errors.append(
+                RowError(
+                    "people" if person_row else "events", row, None,
+                    "Not updated: fix the errors in this person's rows first.",
+                )
+            )
             continue
         evs = events_by_usn.get(usn, [])
         specs = _event_specs(person_row, evs)
@@ -656,7 +691,8 @@ def commit_import(
         counts = {
             "new": plan.result.new, "updated": plan.result.updated,
             "unchanged": plan.result.unchanged, "skipped_claimed": plan.result.skipped_claimed,
-            "skipped_erased": plan.result.skipped_erased, "errors": len(plan.result.errors),
+            "skipped_erased": plan.result.skipped_erased,
+            "skipped_errors": plan.result.skipped_errors, "errors": len(plan.result.errors),
         }
         session.add(
             ImportBatch(
