@@ -23,6 +23,12 @@ docker compose up -d
 
 If `dropdb` says the database is in use, run `docker compose stop api` again and retry.
 
+## After a restore: re-apply erasures
+
+The dump only knows about erasures made before it was taken. Look at your off-system log of erase requests (date, name, who handled it) and repeat every erasure dated after the dump (staff erase button on the person's row, or the person erasing their own account). Do this before staff run any import, and before anyone is invited, otherwise erased people may reappear or be re-imported.
+
+Restore needs the original `SECRET_KEY` from the secure copy of `.env` kept with the backups. A different key breaks the suppression list of erased USNs and signs everyone out.
+
 ## Check
 
 ```

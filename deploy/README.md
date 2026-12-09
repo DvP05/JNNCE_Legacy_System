@@ -29,6 +29,8 @@ Fill in every value; each line in the file explains itself. Key points:
 - `POSTGRES_PASSWORD` and the password inside `DATABASE_URL` must be identical. Use letters and digits only.
 - `PUBLIC_BASE_URL` and `ALLOWED_ORIGINS` must be the same `https://` address.
 - Keep `.env` private (`chmod 600 .env`). It is not committed to git.
+- **Never change `SECRET_KEY` after go-live.** It keys the list of erased USNs (the suppression list that stops erased people being re-imported) and the sign-in sessions. Changing it silently empties the suppression list, so erased people could be re-imported, and signs everyone out.
+- **Back up `.env` securely, together with the database backups** (a restore without the original `SECRET_KEY` breaks the suppression list). Store it somewhere access-controlled, not in the same open folder as the dumps.
 
 ## 4. Start
 
@@ -44,6 +46,14 @@ The first build takes a few minutes. The database is migrated automatically each
 Put the first staff email in `ADMIN_EMAILS` (comma-separated for several). Open the site, choose sign in with that email, and follow the emailed link. That account can open the staff pages (import, invites, approvals, dashboard). After changing `.env`, run `docker compose up -d` again.
 
 ## 6. Update
+
+Take a backup first:
+
+```
+docker compose exec -T backup /bin/sh /backup.sh once
+```
+
+Then:
 
 ```
 git pull
@@ -61,6 +71,11 @@ docker compose logs --tail 100
 ## 8. Backups
 
 Backup files are owned by root; use `sudo` to copy or delete them. The `backup` container writes a database dump every day at 02:00 server time to the folder `BACKUP_DIR` (default `deploy/backups`) and deletes dumps older than 14 days. Copy that folder off the server regularly. To restore, see [RESTORE.md](RESTORE.md).
+
+Two things must travel with the dumps and be handled with care:
+
+- **`.env`** (especially `SECRET_KEY`, which must never change after go-live). Keep a secure copy next to the backups.
+- **An off-system log of erase requests** (date, name, who handled it). Dumps still contain people who were erased after the dump was taken; after any restore those erasures must be repeated (see RESTORE.md). Erased data can remain in backups for up to 14 days, plus any copies you keep off the server.
 
 ## 9. Troubleshooting
 
@@ -80,6 +95,7 @@ Backup files are owned by root; use `sudo` to copy or delete them. The `backup` 
 ## Security notes
 
 - Only Caddy publishes ports (80 and 443). The API, web app and database are reachable only on the private Docker network.
-- Rate limits use the visitor address. Caddy (configured without `trusted_proxies`) overwrites any client-supplied `X-Forwarded-For`, and the API runs uvicorn with `--proxy-headers --forwarded-allow-ips='*'`. Trusting every peer is safe only because the API port is not published; never add `ports:` to the `api` service.
+- Rate limits use the visitor address. Caddy (configured without `trusted_proxies`) overwrites any client-supplied `X-Forwarded-For`, and the API runs uvicorn with `--proxy-headers --forwarded-allow-ips='*'`. Trusting every peer is safe only because the API port is not published; never add `ports:` to the `api` service, and never attach any other container to the compose network (anything on that network could reach the API directly and forge the visitor address).
+- Caddy limits request bodies: 10 MB on `/api/staff/import/*` (the importer itself rejects files over 2 MB) and 1 MB on every other `/api/*` call. Larger requests get `413` before they reach the API.
 - The web app passes the visitor's `X-Forwarded-For` (set by Caddy) on to the API for pages it renders on the server, so each visitor gets their own rate-limit bucket. The web healthcheck uses a static route that makes no API call.
 - Rate-limit counters are kept in memory per API process (2 workers), so the effective limit can be up to twice the configured value.

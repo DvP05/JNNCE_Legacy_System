@@ -18,7 +18,8 @@ export default function Error({
           Something went wrong
         </h1>
         <p role="alert" className="text-ink-muted">
-          We couldn&apos;t reach the Legacy API. Is the backend running on port 8000?
+          We couldn&apos;t reach the Legacy API.
+          {process.env.NODE_ENV === "development" && " Is the backend running on port 8000?"}
         </p>
         <Button onClick={() => reset()}>Try again</Button>
       </div>

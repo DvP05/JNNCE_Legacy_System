@@ -48,6 +48,13 @@ jobs:
           curl -fsS http://localhost/ | grep -q 'JNNCE Legacy'
           curl -fsSI http://localhost/ | grep -i 'x-frame-options: DENY'
 
+      - name: CSE branch exists on a fresh database
+        run: |
+          # Migration 0007 must create the pilot branch; the seed refuses to run in production.
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/branches/CSE/roles)
+          echo "GET /api/branches/CSE/roles: $code"
+          [ "$code" != "404" ] && [ "$code" -lt 500 ] || { echo "CSE branch missing"; exit 1; }
+
       - name: Forged X-Forwarded-For does not bypass rate limits
         run: |
           # Limit is 3/min per client address per worker (2 workers), so at most 2*3+1 hits
