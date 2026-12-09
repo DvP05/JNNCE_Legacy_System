@@ -27,12 +27,14 @@ export default defineConfig({
       env: {
         EMAIL_BACKEND: "file",
         EMAIL_OUTBOX_DIR: OUTBOX_DIR,
-        ADMIN_EMAILS: "e2e-staff-desktop@example.com,e2e-staff-mobile@example.com",
+        ADMIN_EMAILS: "e2e-staff-desktop@example.com,e2e-staff-mobile@example.com,e2e-staff-pilot@example.com",
         LOGIN_PER_EMAIL_PER_HOUR: "1000",
         LOGIN_PER_IP_PER_HOUR: "1000",
         SEARCH_PER_IP_PER_MINUTE: "1000",
         CLAIM_PER_IP_PER_10MIN: "1000",
         VOUCH_PER_IP_PER_10MIN: "1000",
+        INVITE_WORKER_ENABLED: "true", // pilot.spec: email invites reach the file outbox within seconds
+        INVITE_WORKER_INTERVAL_SECONDS: "2",
       },
       url: "http://localhost:8000/docs",
       reuseExistingServer: true,

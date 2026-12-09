@@ -606,3 +606,11 @@ This project can be extended by adding:
 * more accurate roadmap recommendations,
 * stronger search,
 * and richer analytics.
+
+## Deployment
+
+The college server runs the whole platform in Docker (Postgres, API, web, HTTPS and nightly backups). Install, configure, update and restore steps are in [deploy/README.md](deploy/README.md) and [deploy/RESTORE.md](deploy/RESTORE.md). Questions for the college IT team are in [docs/college-it-questions.md](docs/college-it-questions.md).
+
+## Pilot
+
+Department staff import graduates, send claim invites and approve claims from the staff page. The step-by-step guide is [docs/pilot-runbook.md](docs/pilot-runbook.md); data handling is described in [docs/privacy.md](docs/privacy.md).
