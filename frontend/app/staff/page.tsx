@@ -1,13 +1,21 @@
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
+import { PilotStats } from "@/components/PilotStats";
 import { StaffClaimLinks } from "@/components/StaffClaimLinks";
 import { StaffExplainers } from "@/components/StaffExplainers";
+import { StaffImport } from "@/components/StaffImport";
+import { StaffInvites } from "@/components/StaffInvites";
 import { StaffPeople } from "@/components/StaffPeople";
 import { Card } from "@/components/ui/Card";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { Page } from "@/components/ui/Page";
 import { PageHeader } from "@/components/ui/PageHeader";
-import type { StaffExplainer, StaffPerson } from "@/lib/api";
+import type {
+  InviteRow,
+  PilotStats as PilotStatsData,
+  StaffExplainer,
+  StaffPerson,
+} from "@/lib/api";
 import { getMe, serverFetch } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -42,9 +50,11 @@ function Section({
 export default async function StaffPage() {
   const me = await getMe();
   if (!me || me.account.role !== "staff") notFound();
-  const [people, explainers] = await Promise.all([
+  const [people, explainers, stats, invites] = await Promise.all([
     serverFetch<StaffPerson[]>("/api/staff/people?state=pending"),
     serverFetch<StaffExplainer[]>("/api/staff/explainers?status=pending"),
+    serverFetch<PilotStatsData>("/api/staff/pilot-stats"),
+    serverFetch<InviteRow[]>("/api/staff/invites"),
   ]);
   return (
     <Page>
@@ -54,6 +64,9 @@ export default async function StaffPage() {
           title="Staff console"
           description="Verify profiles, review seniors' notes before they go public, and hand pre-loaded profiles to their owners."
         />
+        <Section id="pilot-h" eyebrow="00 — Pilot" title="The pilot so far">
+          <PilotStats stats={stats} />
+        </Section>
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
           <div className="min-w-0 space-y-12 lg:col-span-8">
             <Section id="people-h" eyebrow="01 — Verification" title="Profiles">
@@ -73,6 +86,12 @@ export default async function StaffPage() {
             </div>
           </div>
         </div>
+        <Section id="import-h" eyebrow="04 — Import" title="Import graduates">
+          <StaffImport />
+        </Section>
+        <Section id="invites-h" eyebrow="05 — Invites" title="Claim invites">
+          <StaffInvites initial={invites} />
+        </Section>
       </div>
     </Page>
   );
