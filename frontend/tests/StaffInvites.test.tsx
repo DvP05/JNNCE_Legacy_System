@@ -8,6 +8,7 @@ vi.mock("@/lib/api", async () => {
 
 import { StaffInvites } from "@/components/StaffInvites";
 import {
+  ApiError,
   exportLinksUrl,
   listInvites,
   sendInvites,
@@ -164,5 +165,44 @@ describe("StaffInvites", () => {
     expect(within(r).getByText("550 mailbox unavailable")).toBeInTheDocument();
     fireEvent.click(within(r).getByRole("button", { name: /Retry/ }));
     await waitFor(() => expect(sendInvites).toHaveBeenCalledWith([3]));
+  });
+  it("shows the server's reason when a send is refused", async () => {
+    vi.mocked(sendInvites).mockRejectedValue(
+      new ApiError(429, "Too many requests. Try again in a few minutes."),
+    );
+    render(<StaffInvites initial={rows} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Asha Rao" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send email invites (1)" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Too many requests. Try again in a few minutes.",
+    );
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("keeps the success message when the reload after a send fails", async () => {
+    vi.mocked(sendInvites).mockResolvedValue({ queued: 1, skipped_no_email: 0, skipped_claimed: 0 });
+    vi.mocked(listInvites).mockRejectedValue(new Error("network"));
+    render(<StaffInvites initial={rows} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Asha Rao" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send email invites (1)" }));
+    const status = await screen.findByRole("status");
+    await waitFor(() => expect(status).toHaveTextContent(/Refresh to see the latest states/));
+    expect(status).toHaveTextContent(/1 queued/);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("a slow reply for an old filter never overwrites the newer one", async () => {
+    let slow!: (v: InviteRow[]) => void;
+    vi.mocked(listInvites)
+      .mockReturnValueOnce(new Promise((r) => (slow = r)))
+      .mockResolvedValueOnce([rows[2]]);
+    render(<StaffInvites initial={rows} />);
+    fireEvent.change(screen.getByLabelText("State"), { target: { value: "claimed" } });
+    fireEvent.change(screen.getByLabelText("State"), { target: { value: "failed" } });
+    await waitFor(() => expect(screen.queryByText("Asha Rao")).not.toBeInTheDocument());
+    slow([rows[4]]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByText("Chetan S")).toBeInTheDocument();
+    expect(screen.queryByText("Eshwar P")).not.toBeInTheDocument();
   });
 });

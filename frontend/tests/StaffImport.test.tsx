@@ -146,4 +146,51 @@ describe("StaffImport", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("File is too large.");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
+  it("ignores a preview that comes back after the files changed", async () => {
+    let resolve!: (v: ImportPreview) => void;
+    vi.mocked(previewImport).mockReturnValue(new Promise((r) => (resolve = r)));
+    render(<StaffImport />);
+    const first = xlsx();
+    pick([first]);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(screen.getByLabelText(/spreadsheet/i)).toBeDisabled();
+    // A pick that still lands mid-preview (the input is disabled in the UI).
+    pick([new File(["y"], "other.csv", { type: "text/csv" })]);
+    resolve(preview);
+    await waitFor(() => expect(screen.getByLabelText(/spreadsheet/i)).toBeEnabled());
+    expect(screen.getByRole("button", { name: /^Import/ })).toBeDisabled();
+    expect(screen.queryByText("New names this import will add")).not.toBeInTheDocument();
+  });
+
+  it("commit sends exactly the files that were previewed", async () => {
+    vi.mocked(previewImport).mockResolvedValue(preview);
+    vi.mocked(commitImport).mockResolvedValue(preview);
+    render(<StaffImport />);
+    const people = new File(["p"], "people.csv", { type: "text/csv" });
+    const events = new File(["e"], "events.csv", { type: "text/csv" });
+    pick([people, events]);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Import 15 rows" }));
+    await waitFor(() => expect(commitImport).toHaveBeenCalledTimes(1));
+    const sent = vi.mocked(commitImport).mock.calls[0][0];
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toBe(people);
+    expect(sent[1]).toBe(events);
+  });
+
+  it("shows the server's reason when the import is refused", async () => {
+    vi.mocked(previewImport).mockResolvedValue(preview);
+    vi.mocked(commitImport).mockRejectedValue(
+      new ApiError(422, "The file changed since the preview — preview it again."),
+    );
+    render(<StaffImport />);
+    pick([xlsx()]);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Import 15 rows" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The file changed since the preview — preview it again.",
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });

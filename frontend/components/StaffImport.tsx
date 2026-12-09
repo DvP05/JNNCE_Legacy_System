@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
@@ -138,13 +138,16 @@ function NewNames({ data }: { data: ImportPreview }) {
 export function StaffImport() {
   const router = useRouter();
   const [files, setFiles] = useState<File[]>([]);
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  // The preview keeps the exact files it was made from: commit sends those, never newer picks.
+  const [preview, setPreview] = useState<{ data: ImportPreview; files: File[] } | null>(null);
+  // Bumped on every file pick; a preview response for an older pick is dropped.
+  const pick = useRef(0);
   const [result, setResult] = useState<{ data: ImportPreview; names: string } | null>(null);
   const [busy, setBusy] = useState<"preview" | "commit" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const rows = preview ? preview.new + preview.updated : 0;
-  const names = files.map((f) => f.name).join(", ");
+  const rows = preview ? preview.data.new + preview.data.updated : 0;
+  const fileNames = (fs: File[]) => fs.map((f) => f.name).join(", ");
 
   async function onPreview(e: FormEvent) {
     e.preventDefault();
@@ -152,10 +155,13 @@ export function StaffImport() {
     setBusy("preview");
     setError(null);
     setResult(null);
+    const sent = files;
+    const id = pick.current;
     try {
-      setPreview(await previewImport(files));
+      const data = await previewImport(sent);
+      if (id === pick.current) setPreview({ data, files: sent });
     } catch (err) {
-      setError(errorMessage(err, "Couldn't read that file — try again."));
+      if (id === pick.current) setError(errorMessage(err, "Couldn't read that file — try again."));
     } finally {
       setBusy(null);
     }
@@ -165,9 +171,10 @@ export function StaffImport() {
     if (!preview || rows === 0) return;
     setBusy("commit");
     setError(null);
+    const sent = preview.files;
     try {
-      const data = await commitImport(files);
-      setResult({ data, names });
+      const data = await commitImport(sent);
+      setResult({ data, names: fileNames(sent) });
       setPreview(null);
       setFiles([]);
       const input = document.getElementById("import-files") as HTMLInputElement | null;
@@ -218,7 +225,9 @@ export function StaffImport() {
             accept=".xlsx,.csv"
             multiple
             hint="One .xlsx, or people.csv with events.csv. Preview saves nothing."
+            disabled={busy !== null}
             onChange={(e) => {
+              pick.current += 1;
               setFiles(Array.from(e.currentTarget.files ?? []));
               setPreview(null);
               setResult(null);
@@ -252,11 +261,11 @@ export function StaffImport() {
         {preview && (
           <div className="mt-6 space-y-8 border-t border-rule pt-5">
             <div className="space-y-4">
-              <FileLabel parts={["Preview", names]} />
-              <Counts data={preview} />
+              <FileLabel parts={["Preview", fileNames(preview.files)]} />
+              <Counts data={preview.data} />
             </div>
-            <Problems data={preview} id="import-problems-h" />
-            <NewNames data={preview} />
+            <Problems data={preview.data} id="import-problems-h" />
+            <NewNames data={preview.data} />
           </div>
         )}
 

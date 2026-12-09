@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -78,14 +78,27 @@ export function StaffInvites({ initial }: { initial: InviteRow[] }) {
   const allEligible = eligibleIds.length > 0 && eligibleIds.every((id) => selected.has(id));
   const chosen = rows.filter((r) => selected.has(r.person_id) && selectable(r)).map((r) => r.person_id);
 
-  async function load(nextBatch: number | null, nextState: InviteState | null) {
-    setError(null);
+  // Only the newest list request may update the table (filters can change faster than replies).
+  const loadSeq = useRef(0);
+
+  /** Reloads the list; false if it failed. `quiet` leaves the error to the caller. */
+  async function load(
+    nextBatch: number | null,
+    nextState: InviteState | null,
+    { quiet = false }: { quiet?: boolean } = {},
+  ): Promise<boolean> {
+    const seq = ++loadSeq.current;
+    if (!quiet) setError(null);
     try {
       const next = await listInvites({ batch_year: nextBatch, state: nextState });
+      if (seq !== loadSeq.current) return true;
       setRows(next);
       setSelected((s) => new Set(next.filter((r) => s.has(r.person_id) && selectable(r)).map((r) => r.person_id)));
+      return true;
     } catch (e) {
-      setError(errorMessage(e, "Couldn't load invites — try again."));
+      if (seq !== loadSeq.current) return true;
+      if (!quiet) setError(errorMessage(e, "Couldn't load invites — try again."));
+      return false;
     }
   }
 
@@ -114,20 +127,25 @@ export function StaffInvites({ initial }: { initial: InviteRow[] }) {
     setBusy(who);
     setError(null);
     setStatus(null);
+    let r: SendResult;
     try {
-      const r = await sendInvites(ids);
-      setStatus(sentMessage(r));
-      setSelected((s) => {
-        const n = new Set(s);
-        for (const id of ids) n.delete(id);
-        return n;
-      });
-      await load(batch, state);
+      r = await sendInvites(ids);
     } catch (e) {
       setError(errorMessage(e, "Couldn't queue the invites — try again."));
-    } finally {
       setBusy(null);
+      return;
     }
+    setStatus(sentMessage(r));
+    setSelected((s) => {
+      const n = new Set(s);
+      for (const id of ids) n.delete(id);
+      return n;
+    });
+    // The send worked; a failed reload only means the table is out of date.
+    if (!(await load(batch, state, { quiet: true }))) {
+      setStatus(`${sentMessage(r)} Refresh to see the latest states.`);
+    }
+    setBusy(null);
   }
 
   async function copyLink(r: InviteRow) {
