@@ -1,0 +1,9 @@
+node_modules
+.next
+test-results
+e2e
+tests
+playwright*.config.ts
+tsconfig.test.json
+.env*
+tsconfig.tsbuildinfo

@@ -16,6 +16,7 @@ from app.models import (
     Vouch,
 )
 from app.privacy import base_trusted, counted_person
+from app.profile.service import CLAIM_WAITING, claim_pending
 
 LINK_TTL = timedelta(days=7)
 MAX_OPEN_LINKS = 3
@@ -92,6 +93,8 @@ def create_vouch_link(session: Session, account: Account) -> tuple[str, object]:
     # Lock the person row so concurrent creates can't exceed the open-link cap.
     person = _need_person(session, account)
     session.execute(select(Person.id).where(Person.id == person.id).with_for_update())
+    if claim_pending(session, person.id):
+        raise TrustError(409, CLAIM_WAITING)
     if _open_links(session, person.id) >= MAX_OPEN_LINKS:
         raise TrustError(429, "too many open vouch links")
     raw = links.issue(session, LinkPurpose.vouch, person.id, account.id, LINK_TTL)
@@ -116,6 +119,9 @@ def confirm(session: Session, account: Account, raw: str) -> None:
     vouchee = session.get(Person, link.person_id)
     if voucher.id == vouchee.id:
         raise TrustError(422, "you can't vouch for yourself")
+    if claim_pending(session, voucher.id):
+        # an unverified claimant must not lend a pre-loaded record's trust to anyone
+        raise TrustError(409, CLAIM_WAITING)
     trusted = session.scalar(
         select(base_trusted()).select_from(Person).where(Person.id == voucher.id)
     )

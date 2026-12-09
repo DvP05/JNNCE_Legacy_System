@@ -15,6 +15,13 @@ export default defineConfig({
     {
       command: "uv run python -m uvicorn app.main:app --port 8000",
       cwd: "../backend",
+      env: {
+        LOGIN_PER_EMAIL_PER_HOUR: "1000",
+        LOGIN_PER_IP_PER_HOUR: "1000",
+        SEARCH_PER_IP_PER_MINUTE: "1000",
+        CLAIM_PER_IP_PER_10MIN: "1000",
+        VOUCH_PER_IP_PER_10MIN: "1000",
+      },
       url: "http://localhost:8000/docs",
       reuseExistingServer: true,
       timeout: 60_000,

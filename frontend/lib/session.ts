@@ -1,6 +1,6 @@
 // Server-only: imports next/headers. Never import this from a client component.
 // (The `server-only` package is not installed; this comment is the guard.)
-import { cookies } from "next/headers";
+import { cookies, headers as requestHeaders } from "next/headers";
 import {
   ApiError,
   parseError,
@@ -22,6 +22,10 @@ export async function serverFetch<T>(
   const cookie = (await cookies()).toString();
   const headers = new Headers(init?.headers);
   if (cookie) headers.set("cookie", cookie);
+  // Rate limits key on the visitor's address. Caddy overwrites X-Forwarded-For with the real
+  // peer, so pass it on; otherwise every server-rendered call would share this container's IP.
+  const forwarded = (await requestHeaders()).get("x-forwarded-for");
+  if (forwarded) headers.set("x-forwarded-for", forwarded);
   const res = await fetch(`${API_ORIGIN}${path}`, {
     ...init,
     headers,

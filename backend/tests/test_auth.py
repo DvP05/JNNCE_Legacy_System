@@ -119,6 +119,7 @@ def test_me_after_login(client, outbox):
     assert r.json() == {
         "account": {"email": "student@example.com", "role": "member"},
         "person": None,
+        "claim_pending": False,
     }
 
 

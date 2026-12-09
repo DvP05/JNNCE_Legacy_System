@@ -5,7 +5,7 @@ import { OUTBOX_DIR } from "./outbox";
 
 const LINK_RE = /https?:\/\/\S+\/auth\/verify#token=[\w-]+/;
 
-function newestLink(email: string): string | null {
+function newestLink(email: string, re: RegExp = LINK_RE): string | null {
   if (!fs.existsSync(OUTBOX_DIR)) return null;
   const files = fs
     .readdirSync(OUTBOX_DIR)
@@ -22,7 +22,7 @@ function newestLink(email: string): string | null {
         body: string;
       };
       if (mail.to === email) {
-        const m = LINK_RE.exec(mail.body);
+        const m = re.exec(mail.body);
         if (m) return m[0];
       }
     } catch {
@@ -40,6 +40,18 @@ export async function latestLink(email: string): Promise<string> {
     if (link) return link;
     if (Date.now() > deadline)
       throw new Error(`no sign-in email for ${email} in ${OUTBOX_DIR}`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+/** Poll the file outbox for the newest claim-invite link (`/claim#token=…`) sent to `email`. */
+export async function latestClaimLink(email: string): Promise<string> {
+  const re = /https?:\/\/\S+\/claim#token=[\w-]+/;
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    const link = newestLink(email, re);
+    if (link) return link;
+    if (Date.now() > deadline) throw new Error(`no claim invite for ${email} in ${OUTBOX_DIR}`);
     await new Promise((r) => setTimeout(r, 250));
   }
 }

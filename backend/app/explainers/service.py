@@ -19,6 +19,7 @@ from app.models import (
     Visibility,
 )
 from app.privacy import counted_person
+from app.profile.service import CLAIM_WAITING, claim_pending
 
 BODY_MIN, BODY_MAX = 80, 1500
 MAX_PUBLIC = 3
@@ -64,6 +65,8 @@ def create(session: Session, account: Account, role_key: str, body: str) -> Role
     person = _person(session, account)
     if person is None:
         raise ExplainerError(409, "create your profile first")
+    if claim_pending(session, person.id):  # R6: no writing until staff approve
+        raise ExplainerError(409, CLAIM_WAITING)
     if not _is_counted(session, person.id):
         raise ExplainerError(422, "your profile must count before you can write an explainer")
     held = dict(writable_roles(session, account))
@@ -117,6 +120,8 @@ def delete_own(session: Session, account: Account, explainer_id: int) -> None:
     row = session.get(RoleExplainer, explainer_id)
     if row is None or account.person_id is None or row.author_person_id != account.person_id:
         raise ExplainerError(404, "explainer not found")
+    if claim_pending(session, account.person_id):  # R6
+        raise ExplainerError(409, CLAIM_WAITING)
     session.delete(row)
 
 

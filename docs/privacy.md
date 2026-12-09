@@ -67,6 +67,20 @@ Sign-up is open, so anyone could create many accounts and push a small group pas
 
 Pre-loaded (seed/import) profiles exist before their owner signs up. Staff (and only staff) can create a claim link for a pre-loaded person who is not yet owned by any account (`/staff`, "Create claim link"); it expires after 14 days and works once, with the same hashing and fragment rules as vouch links. The claiming account must not already have a profile, must tick the required storage consent and "I am 18 or older", and chooses visibility; the public-listing consent is needed only to be shown by name. On claiming, the consents and the 18+ attestation time are recorded on the claiming account, exactly as for a self-service profile.
 
+## Department-supplied data (pilot)
+
+The department can load its own graduates' records (CSE only in the pilot) so that students see real paths without waiting for each graduate to sign up. This is the purpose; nothing else is done with the data.
+
+- **USN and email are staff-only.** They are kept in a separate table, shown only to staff, and never appear in any public or member response (including claim previews, `/api/me` and search). They are deleted when the person is erased.
+- **Imported people are aggregate-only.** They count only in anonymous totals and are never named, until they claim the record and choose to show their name (`public_campus`). Their events are marked staff-verified.
+- **Claim identity checks.** A link emailed to the person works at once only if the account email matches the one on file; otherwise, and always for shared (WhatsApp) links, the claim waits for staff approval. A shared link also needs the correct USN. A wrong USN is refused without revealing anything about the record, and after 5 wrong USNs for one person all live shared links for them stop working. While a claim waits, the record stays aggregate-only and cannot be made public or edited.
+- **Erase for people who never claimed.** Staff can erase an unclaimed person (name, USN, email, timeline, invites, links). The USN is stored only as an HMAC-SHA256 keyed with the server secret, in a suppression list, so a re-import skips the person; the USN itself is not kept. Staff cannot erase a person who has an account (a claim waiting counts); that person erases themselves, or staff reject the claim first.
+- **Invites** are plain-text emails with a one-time link, with no tracking pixels and no click tracking. Send failures are recorded against the invite; there is no bounce processing.
+- **Analytics are counts only.** Per-day counts of path and twins requests, and the last-seen day on an account (updated at most once a day). No user IDs, IP addresses or cookies are stored for analytics.
+- **Where the data lives.** On the JNNCE college server, run by the college, with nightly backups kept for 14 days (see `deploy/RESTORE.md`).
+- **Erasure and backups.** An erased person's data is removed from the live database at once, but can remain in nightly backups for up to 14 days, plus in any off-site copies the college makes of those backups. If a backup is restored, staff repeat the erasures made since that backup (from an off-system log of erase requests: date, name, who handled it).
+- **Server secret.** The key that protects the erased-USN suppression list is the server's `SECRET_KEY`; it must never change after go-live and is backed up securely with the backups.
+
 ## What staff can see
 
 Staff accounts (`AccountRole.staff`, granted at first sign-in to emails listed in `ADMIN_EMAILS`) can list profiles and see, for self-service profiles, the email and display name. This is needed to review pending profiles and judge whether someone is real (for example, matching an email to a known batchmate) before verifying them. Pre-loaded people who have not claimed their record have no email shown; once a pre-loaded person claims it, their account email is shown to staff like any other member's. Staff can also verify or unverify a profile, issue claim links, and moderate explainers (below). Staff endpoints answer 403 to everyone else.

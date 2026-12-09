@@ -1,0 +1,35 @@
+# SITE_ADDRESS is the public hostname (Caddy then gets a Let's Encrypt certificate itself),
+# or ":80" for plain HTTP (CI only).
+# No trusted_proxies here on purpose: Caddy overwrites any client-supplied X-Forwarded-For with
+# the real peer address, which the API uses for rate limiting.
+{$SITE_ADDRESS} {
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+
+	# Request-body limits (413 above them). Staff spreadsheet uploads get 10 MB (the importer
+	# itself rejects files over 2 MB); every other API call gets 1 MB.
+	handle /api/staff/import/* {
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy api:8000
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

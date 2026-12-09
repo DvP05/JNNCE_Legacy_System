@@ -199,7 +199,11 @@ def _purge_branch(session: Session, code: str) -> None:
 
 
 def main() -> None:
+    from app.config import settings
     from app.db import SessionLocal
+
+    if settings.env == "production":
+        raise SystemExit("Refusing to seed demo data when ENV=production")
 
     with SessionLocal() as session:
         _purge_branch(session, "CSE")

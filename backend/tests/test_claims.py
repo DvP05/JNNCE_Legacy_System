@@ -53,10 +53,12 @@ def test_claim_happy_path(session, make_member_client, monkeypatch):
     assert r.status_code == 200
     assert r.json() == {
         "display_name": "Ravi Kumar", "batch_year": 2022, "branch_code": "CSE", "events": 1,
+        "needs_usn": False,
     }
     r = _confirm(user, token)
     assert r.status_code == 201
-    assert r.json()["id"] == pid and r.json()["visibility"] == "public_campus"
+    assert r.json()["status"] == "claimed"
+    assert r.json()["person"]["id"] == pid and r.json()["person"]["visibility"] == "public_campus"
     me = user.get("/api/me").json()
     assert me["person"]["id"] == pid
     evs = user.get("/api/me/events").json()

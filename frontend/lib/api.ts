@@ -180,6 +180,8 @@ export type PersonOut = {
 export type Me = {
   account: { email: string; role: string };
   person: PersonOut | null;
+  /** True while a claim awaits staff approval: the record is read-only. */
+  claim_pending: boolean;
 };
 
 export type ProfileCreate = {
@@ -375,7 +377,7 @@ export type PersonPreview = {
   batch_year: number;
   branch_code: string;
 };
-export type ClaimPreview = PersonPreview & { events: number };
+export type ClaimPreview = PersonPreview & { events: number; needs_usn: boolean };
 export type VouchGiven = {
   vouch_id: number;
   display_name: string;
@@ -388,7 +390,9 @@ export type ClaimConfirm = {
   confirm_adult: true;
   visibility: Visibility;
   consent_public_listing?: boolean;
+  usn: string | null;
 };
+export type ClaimConfirmOut = { status: "claimed" | "pending"; person: PersonOut };
 
 export function getTrust(): Promise<TrustOut> {
   return request("/api/me/trust");
@@ -418,7 +422,7 @@ export function previewClaim(token: string): Promise<ClaimPreview> {
   return postJson("/api/claim/preview", { token });
 }
 
-export function confirmClaim(body: ClaimConfirm): Promise<PersonOut> {
+export function confirmClaim(body: ClaimConfirm): Promise<ClaimConfirmOut> {
   return postJson("/api/claim/confirm", body);
 }
 
@@ -473,6 +477,30 @@ export function createClaimLink(id: number): Promise<VouchLinkOut> {
   return postJson(`/api/staff/people/${id}/claim-link`, {});
 }
 
+export type ClaimRequest = {
+  id: number;
+  person_id: number;
+  display_name: string;
+  batch_year: number;
+  claimant_email: string;
+  send_mode: "email" | "shared";
+  usn_matched: boolean;
+  email_matched: boolean;
+  created_at: string;
+};
+
+export function listClaimRequests(): Promise<ClaimRequest[]> {
+  return request("/api/staff/claims?status=pending");
+}
+
+export async function approveClaim(id: number): Promise<void> {
+  await postJson(`/api/staff/claims/${id}/approve`, {});
+}
+
+export async function rejectClaim(id: number): Promise<void> {
+  await postJson(`/api/staff/claims/${id}/reject`, {});
+}
+
 export async function publishExplainer(id: number): Promise<void> {
   await postJson(`/api/staff/explainers/${id}/publish`, {});
 }
@@ -499,3 +527,107 @@ export function writeExplainer(
 export async function deleteExplainer(id: number): Promise<void> {
   await request(`/api/me/explainers/${id}`, { method: "DELETE" });
 }
+
+// ---------------------------------------------------------------- pilot (staff)
+
+/** One problem in an uploaded sheet; row is the spreadsheet row number. */
+export type RowError = { sheet: string; row: number; column: string | null; message: string };
+
+export type ImportPreview = {
+  new: number;
+  updated: number;
+  unchanged: number;
+  skipped_claimed: number;
+  skipped_erased: number;
+  /** Rows held back because they (or their person) have errors. */
+  skipped_errors: number;
+  errors: RowError[];
+  /** Vocabulary names this import would add, by kind. */
+  new_vocabulary: Record<string, string[]>;
+};
+
+export type ImportTemplate =
+  | "legacy-import-template.xlsx"
+  | "people.csv"
+  | "events.csv"
+  | "sample-people.csv"
+  | "sample-events.csv";
+
+export function importTemplateUrl(name: ImportTemplate): string {
+  return `/api/staff/import/template/${name}`;
+}
+
+function postFiles<T>(path: string, files: File[]): Promise<T> {
+  const body = new FormData();
+  for (const f of files) body.append("files", f);
+  // No Content-Type: the browser sets the multipart boundary.
+  return request<T>(path, { method: "POST", body });
+}
+
+/** Dry run: nothing is written. One .xlsx, or one or two .csv files. */
+export function previewImport(files: File[]): Promise<ImportPreview> {
+  return postFiles("/api/staff/import/preview", files);
+}
+
+export function commitImport(files: File[]): Promise<ImportPreview> {
+  return postFiles("/api/staff/import/commit", files);
+}
+
+export type InviteState = "not_invited" | "queued" | "invited" | "failed" | "pending" | "claimed";
+
+export type InviteRow = {
+  person_id: number;
+  display_name: string;
+  batch_year: number;
+  has_email: boolean;
+  state: InviteState;
+  invited_at: string | null;
+  attempts: number;
+  last_error: string | null;
+};
+
+export type InviteFilter = { batch_year?: number | null; state?: InviteState | null };
+
+export function listInvites(params: InviteFilter = {}): Promise<InviteRow[]> {
+  const qs = new URLSearchParams();
+  if (params.batch_year != null) qs.set("batch_year", String(params.batch_year));
+  if (params.state) qs.set("state", params.state);
+  const q = qs.toString();
+  return request(`/api/staff/invites${q ? `?${q}` : ""}`);
+}
+
+export type SendResult = { queued: number; skipped_no_email: number; skipped_claimed: number };
+
+export function sendInvites(personIds: number[]): Promise<SendResult> {
+  return postJson("/api/staff/invites/send", { person_ids: personIds });
+}
+
+/** Staff erase of a pre-loaded person: `confirm` must be their exact name. 409 if an account is attached. */
+export async function eraseImportedPerson(personId: number, confirm: string): Promise<void> {
+  await postJson(`/api/staff/people/${personId}/erase`, { confirm });
+}
+
+/** A shared-mode claim link (asks for the USN; the claim then needs staff approval). */
+export function sharedLink(personId: number): Promise<{ url: string }> {
+  return postJson(`/api/staff/invites/${personId}/shared-link`, {});
+}
+
+/** CSV of fresh shared links, for WhatsApp groups. A plain GET download. */
+export function exportLinksUrl(batchYear?: number | null): string {
+  return batchYear != null
+    ? `/api/staff/invites/export.csv?batch_year=${batchYear}`
+    : "/api/staff/invites/export.csv";
+}
+
+export type PilotStats = {
+  imported: number;
+  invited: number;
+  claimed: number;
+  pending_claims: number;
+  public_opt_ins: number;
+  signups_alumni: number;
+  signups_students: number;
+  signups_no_profile: number;
+  weekly_active: number;
+  views_7d: Record<string, number>;
+};

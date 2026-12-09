@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -91,6 +92,23 @@ class PersonOrigin(enum.StrEnum):
 class LinkPurpose(enum.StrEnum):
     vouch = "vouch"
     claim = "claim"
+
+
+class LinkSendMode(enum.StrEnum):
+    email = "email"
+    shared = "shared"
+
+
+class ClaimStatus(enum.StrEnum):
+    pending = "pending"
+    approved = "approved"
+    rejected = "rejected"
+
+
+class OutboxStatus(enum.StrEnum):
+    queued = "queued"
+    sent = "sent"
+    failed = "failed"
 
 
 class ExplainerStatus(enum.StrEnum):
@@ -259,6 +277,9 @@ class Account(Base):
     adult_attested_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    last_seen_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 Index("uq_account_email_lower", func.lower(Account.email), unique=True)
@@ -354,6 +375,11 @@ class SingleUseLink(Base):
     used_by_account_id: Mapped[int | None] = mapped_column(
         ForeignKey("account.id", ondelete="SET NULL"), nullable=True
     )
+    send_mode: Mapped[LinkSendMode | None] = mapped_column(
+        _enum(LinkSendMode, "link_send_mode"), nullable=True
+    )
+    # wrong USNs given against this (claim) link; the link is voided at the limit
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class RoleExplainer(Base):
@@ -389,3 +415,114 @@ class RoleExplainer(Base):
     decided_by_account_id: Mapped[int | None] = mapped_column(
         ForeignKey("account.id", ondelete="SET NULL"), nullable=True
     )
+
+
+class PersonContact(Base):
+    __tablename__ = "person_contact"
+    __table_args__ = (UniqueConstraint("branch_id", "usn", name="uq_person_contact_branch_usn"),)
+
+    person_id: Mapped[int] = mapped_column(
+        ForeignKey("person.id", ondelete="CASCADE"), primary_key=True
+    )
+    branch_id: Mapped[int] = mapped_column(ForeignKey("branch.id"))
+    usn: Mapped[str] = mapped_column(String(20))
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ErasedUsn(Base):
+    __tablename__ = "erased_usn"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usn_hmac: Mapped[str] = mapped_column(String(64), unique=True)
+    erased_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ImportBatch(Base):
+    __tablename__ = "import_batch"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    branch_id: Mapped[int] = mapped_column(ForeignKey("branch.id"))
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("account.id", ondelete="SET NULL"), nullable=True
+    )
+    filename: Mapped[str] = mapped_column(String(255))
+    counts: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ClaimRequest(Base):
+    __tablename__ = "claim_request"
+    __table_args__ = (
+        Index(
+            "uq_claim_request_pending_person",
+            "person_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("person.id", ondelete="CASCADE"))
+    account_id: Mapped[int] = mapped_column(ForeignKey("account.id", ondelete="CASCADE"))
+    link_id: Mapped[int | None] = mapped_column(
+        ForeignKey("single_use_link.id", ondelete="SET NULL"), nullable=True
+    )
+    send_mode: Mapped[LinkSendMode] = mapped_column(
+        _enum(LinkSendMode, "claim_send_mode")
+    )
+    usn_matched: Mapped[bool] = mapped_column(Boolean)
+    email_matched: Mapped[bool] = mapped_column(Boolean)
+    status: Mapped[ClaimStatus] = mapped_column(
+        _enum(ClaimStatus, "claim_status"),
+        default=ClaimStatus.pending,
+        server_default=ClaimStatus.pending.value,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    decided_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("account.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class InviteOutbox(Base):
+    __tablename__ = "invite_outbox"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("person.id", ondelete="CASCADE"))
+    to_email: Mapped[str] = mapped_column(String(320))
+    link_url: Mapped[str] = mapped_column(Text)
+    status: Mapped[OutboxStatus] = mapped_column(
+        _enum(OutboxStatus, "outbox_status"),
+        default=OutboxStatus.queued,
+        server_default=OutboxStatus.queued.value,
+    )
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class DailyViewCount(Base):
+    __tablename__ = "daily_view_count"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    route: Mapped[str] = mapped_column(String(40), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))

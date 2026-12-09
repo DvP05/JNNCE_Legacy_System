@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { PENDING_LOCKED } from "@/components/ClaimPendingNotice";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -30,10 +31,12 @@ export function ExplainerForm({
   roles,
   mine,
   batchYear,
+  pending = false,
 }: {
   roles: RoleOption[];
   mine: MyExplainer[];
   batchYear?: number;
+  pending?: boolean;
 }) {
   const router = useRouter();
   const [role, setRole] = useState(roles[0]?.role_key ?? "");
@@ -44,7 +47,7 @@ export function ExplainerForm({
   const [armed, setArmed] = useState<number | null>(null);
 
   const n = body.trim().length;
-  const canSubmit = !busy && role !== "" && n >= MIN && n <= MAX;
+  const canSubmit = !pending && !busy && role !== "" && n >= MIN && n <= MAX;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -79,6 +82,8 @@ export function ExplainerForm({
     <div className="space-y-6">
       <Card>
         <form onSubmit={onSubmit} noValidate className="space-y-4">
+          {pending && <p className="text-sm text-ink-muted">{PENDING_LOCKED}</p>}
+          <fieldset disabled={pending} className="min-w-0 space-y-4">
           <Field
             as="select"
             id="ex-role"
@@ -126,6 +131,7 @@ export function ExplainerForm({
           <Button type="submit" disabled={!canSubmit} className="w-full sm:w-auto">
             Send for review
           </Button>
+          </fieldset>
         </form>
       </Card>
       {mine.length > 0 && (
@@ -141,6 +147,7 @@ export function ExplainerForm({
                 <InlineConfirm
                   subject={x.role_name}
                   armed={armed === x.id}
+                  disabled={pending}
                   onArm={() => setArmed(x.id)}
                   onCancel={() => setArmed(null)}
                   onConfirm={() => onDelete(x.id)}
