@@ -49,7 +49,7 @@ def _extras(session, person, account=None):
                 send_mode=LinkSendMode.shared,
                 usn_matched=True,
                 email_matched=False,
-                status=ClaimStatus.pending,
+                status=ClaimStatus.approved,
             )
         )
     session.commit()
@@ -156,3 +156,30 @@ def test_suppress_ignores_duplicate(staff_client, session):
     suppress_person(session, asha.id)
     session.commit()
     assert session.query(ErasedUsn).count() == 1
+
+
+def test_staff_erase_is_committed_not_just_flushed(staff_client, session):
+    """Check from a second connection: the route must commit (get_session never does)."""
+    from sqlalchemy.orm import Session as S
+
+    from tests.conftest import test_engine
+
+    asha = _imported(staff_client, session)
+    pid = asha.id
+    assert _erase(staff_client, pid, "Asha Rao").status_code == 204
+    with S(test_engine) as other:
+        assert other.get(Person, pid) is None
+        assert other.query(PersonContact).filter_by(person_id=pid).count() == 0
+        assert other.query(ErasedUsn).count() == 1
+
+
+def test_failed_staff_erase_leaves_nothing_behind(staff_client, session):
+    from sqlalchemy.orm import Session as S
+
+    from tests.conftest import test_engine
+
+    asha = _imported(staff_client, session)
+    assert _erase(staff_client, asha.id, "wrong").status_code == 422
+    with S(test_engine) as other:
+        assert other.get(Person, asha.id) is not None
+        assert other.query(ErasedUsn).count() == 0

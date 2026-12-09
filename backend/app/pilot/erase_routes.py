@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -21,5 +21,13 @@ def erase_person(
     staff: Account = Depends(current_staff),
     session: Session = Depends(get_session),
 ) -> Response:
-    erase.erase_imported_person(session, staff, person_id, body.confirm)
+    try:
+        erase.erase_imported_person(session, staff, person_id, body.confirm)
+    except HTTPException:
+        session.rollback()
+        raise
+    except Exception:
+        session.rollback()
+        raise
+    session.commit()
     return Response(status_code=204)
