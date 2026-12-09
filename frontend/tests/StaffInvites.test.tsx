@@ -258,8 +258,10 @@ describe("StaffInvites", () => {
         target: { value: "Farah K" },
       });
       fireEvent.click(screen.getByRole("button", { name: "Erase Farah K for good" }));
-      expect(await screen.findByText(/they can erase it from their profile/)).toBeInTheDocument();
-      expect(screen.getByText(/Reject the claim first, in section 06/)).toBeInTheDocument();
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /they can erase it from their profile.*Reject the claim first, in section 06/,
+      );
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
       expect(screen.getAllByText("Farah K").length).toBeGreaterThan(0);
       expect(refresh).not.toHaveBeenCalled();
     });

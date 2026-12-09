@@ -70,6 +70,10 @@ export function StaffInvites({ initial }: { initial: InviteRow[] }) {
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
   const [busy, setBusy] = useState<number | "send" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // One alert at a time: a list-level error replaces the erase message.
+  useEffect(() => {
+    if (error) setEraseError(null);
+  }, [error]);
   const [status, setStatus] = useState<string | null>(null);
   const [manual, setManual] = useState<{ name: string; url: string } | null>(null);
   const [years, setYears] = useState<number[]>(() =>
@@ -425,11 +429,7 @@ export function StaffInvites({ initial }: { initial: InviteRow[] }) {
                           value={typed}
                           onChange={(e) => setTyped(e.target.value)}
                         />
-                        {eraseError && (
-                          <p id={`erase-err-${r.person_id}`} className="text-sm text-danger-ink">
-                            {eraseError}
-                          </p>
-                        )}
+                        <FormError>{eraseError}</FormError>
                         <div className="flex flex-wrap gap-2">
                           <Button
                             variant="danger"
