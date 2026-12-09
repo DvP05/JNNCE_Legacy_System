@@ -28,7 +28,7 @@ def _erase(c, person_id, confirm):
     return c.post(f"/api/staff/people/{person_id}/erase", json={"confirm": confirm})
 
 
-def _extras(session, person, account=None):
+def _extras(session, person, account=None, status=ClaimStatus.approved):
     from datetime import UTC, datetime, timedelta
 
     link = SingleUseLink(
@@ -49,7 +49,7 @@ def _extras(session, person, account=None):
                 send_mode=LinkSendMode.shared,
                 usn_matched=True,
                 email_matched=False,
-                status=ClaimStatus.approved,
+                status=status,
             )
         )
     session.commit()
@@ -119,6 +119,27 @@ def test_self_erase_of_claimed_import_suppresses_usn(staff_client, session):
     assert out["skipped_erased"] == 1 and out["new"] == 0
 
 
+def test_pending_claimant_self_erase_keeps_person_unsuppressed(staff_client, session):
+    from tests.conftest import attach_account
+
+    asha = _imported(staff_client, session)
+    pid = asha.id
+    c = attach_account(session, asha, "asha@example.com")
+    acct = session.query(Account).filter_by(email="asha@example.com").one()
+    _extras(session, asha, acct, status=ClaimStatus.pending)
+    r = c.request("DELETE", "/api/me", json={"confirm": "asha@example.com"})
+    assert r.status_code == 204
+    session.expire_all()
+    assert session.query(Account).filter_by(email="asha@example.com").count() == 0
+    person = session.get(Person, pid)
+    assert person is not None and person.claimed is False
+    assert session.query(PersonContact).filter_by(person_id=pid).count() == 1
+    assert session.query(ErasedUsn).count() == 0
+    assert session.query(ClaimRequest).filter_by(person_id=pid).count() == 0
+    out = commit(staff_client, files(GOOD, GOOD_EVENTS))
+    assert out["skipped_erased"] == 0
+
+
 def test_self_erase_without_contact_adds_no_suppression(member_client, session):
     body = {
         "display_name": "Plain Person",
@@ -182,4 +203,31 @@ def test_failed_staff_erase_leaves_nothing_behind(staff_client, session):
     assert _erase(staff_client, asha.id, "wrong").status_code == 422
     with S(test_engine) as other:
         assert other.get(Person, asha.id) is not None
+        assert other.query(ErasedUsn).count() == 0
+
+
+def test_staff_erase_failure_after_flush_rolls_everything_back(
+    staff_client, session, monkeypatch
+):
+    from sqlalchemy.orm import Session as S
+
+    from app.pilot import erase
+    from tests.conftest import test_engine
+
+    asha = _imported(staff_client, session)
+    pid = asha.id
+    real_delete = erase.delete
+
+    def boom(entity, *a, **k):
+        if entity is Person:
+            raise RuntimeError("boom")
+        return real_delete(entity, *a, **k)
+
+    monkeypatch.setattr(erase, "delete", boom)
+    with pytest.raises(RuntimeError):
+        _erase(staff_client, pid, "Asha Rao")
+    with S(test_engine) as other:
+        assert other.get(Person, pid) is not None
+        assert other.query(PersonContact).filter_by(person_id=pid).count() == 1
+        assert other.query(Event).filter_by(person_id=pid).count() > 0
         assert other.query(ErasedUsn).count() == 0
