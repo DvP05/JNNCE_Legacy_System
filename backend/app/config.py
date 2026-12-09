@@ -27,6 +27,15 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     admin_emails: Annotated[list[str], NoDecode] = []
     policy_version: str = "2026-11-v1"
+    env: Literal["development", "production"] = "development"
+    invite_rate_per_minute: int = 20
+    invite_daily_cap: int = 300
+    invite_worker_enabled: bool = False
+    login_per_email_per_hour: int = 5
+    login_per_ip_per_hour: int = 20
+    search_per_ip_per_minute: int = 60
+    claim_per_ip_per_10min: int = 20
+    vouch_per_ip_per_10min: int = 20
 
     @field_validator("allowed_origins", "admin_emails", mode="before")
     @classmethod
@@ -45,6 +54,32 @@ class Settings(BaseSettings):
         if "*" in v:
             raise ValueError("allowed_origins must not contain '*'")
         return v
+
+
+DEV_SECRET = "dev-insecure-change-me"
+
+
+def production_problems(s: Settings) -> list[str]:
+    """Names of settings that are unsafe for a public production deployment."""
+    problems: list[str] = []
+    if s.secret_key == DEV_SECRET or len(s.secret_key) < 32:
+        problems.append("SECRET_KEY")
+    if not s.cookie_secure:
+        problems.append("COOKIE_SECURE")
+    if s.email_backend != "smtp":
+        problems.append("EMAIL_BACKEND")
+    else:
+        if not s.smtp_host:
+            problems.append("SMTP_HOST")
+        if not s.smtp_from:
+            problems.append("SMTP_FROM")
+    if not s.admin_emails:
+        problems.append("ADMIN_EMAILS")
+    if not s.public_base_url.startswith("https://"):
+        problems.append("PUBLIC_BASE_URL")
+    if s.allowed_origins != [s.public_base_url]:
+        problems.append("ALLOWED_ORIGINS")
+    return problems
 
 
 settings = Settings()

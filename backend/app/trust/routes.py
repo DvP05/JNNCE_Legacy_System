@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.auth.deps import current_account, current_staff
 from app.db import get_session
 from app.models import Account
+from app.ratelimit import VOUCH_PER_IP, client_ip, rate_limited
 from app.trust import service
 from app.trust.schemas import (
     PreviewOut,
@@ -44,7 +45,11 @@ def create_link(
     return VouchLinkOut(url=url, expires_at=expires_at)
 
 
-@router.post("/vouch/preview", response_model=PreviewOut)
+@router.post(
+    "/vouch/preview",
+    response_model=PreviewOut,
+    dependencies=[rate_limited(VOUCH_PER_IP, client_ip)],
+)
 def preview(
     body: TokenIn,
     account: Account = Depends(current_account),
@@ -56,7 +61,12 @@ def preview(
         raise _fail(e)
 
 
-@router.post("/vouch/confirm", status_code=201, response_model=StatusOut)
+@router.post(
+    "/vouch/confirm",
+    status_code=201,
+    response_model=StatusOut,
+    dependencies=[rate_limited(VOUCH_PER_IP, client_ip)],
+)
 def confirm(
     body: TokenIn,
     account: Account = Depends(current_account),

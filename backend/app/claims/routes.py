@@ -6,6 +6,7 @@ from app.claims import service
 from app.claims.schemas import ClaimConfirm, ClaimLinkOut, ClaimPreviewOut, TokenIn
 from app.db import get_session
 from app.models import Account
+from app.ratelimit import CLAIM_PER_IP, client_ip, rate_limited
 from app.profile.schemas import PersonOut, person_out
 
 router = APIRouter(prefix="/api")
@@ -30,7 +31,11 @@ def issue_link(
     return ClaimLinkOut(url=url, expires_at=expires_at)
 
 
-@router.post("/claim/preview", response_model=ClaimPreviewOut)
+@router.post(
+    "/claim/preview",
+    response_model=ClaimPreviewOut,
+    dependencies=[rate_limited(CLAIM_PER_IP, client_ip)],
+)
 def preview(
     body: TokenIn,
     account: Account = Depends(current_account),
@@ -42,7 +47,12 @@ def preview(
         raise _fail(e)
 
 
-@router.post("/claim/confirm", status_code=201, response_model=PersonOut)
+@router.post(
+    "/claim/confirm",
+    status_code=201,
+    response_model=PersonOut,
+    dependencies=[rate_limited(CLAIM_PER_IP, client_ip)],
+)
 def confirm(
     body: ClaimConfirm,
     account: Account = Depends(current_account),

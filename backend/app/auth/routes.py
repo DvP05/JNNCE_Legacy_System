@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, select
@@ -14,6 +14,7 @@ from app.auth.email import EmailSender, get_email_sender
 from app.config import settings
 from app.db import get_session
 from app.models import Account, AccountRole, Person
+from app.ratelimit import LOGIN_PER_EMAIL, LOGIN_PER_IP, client_ip, enforce, rate_limited
 from app.profile.schemas import PersonOut, person_out
 
 router = APIRouter(prefix="/api")
@@ -33,13 +34,18 @@ class MeOut(BaseModel):
     person: PersonOut | None
 
 
-@router.post("/auth/request-link", status_code=202)
+@router.post(
+    "/auth/request-link",
+    status_code=202,
+    dependencies=[rate_limited(LOGIN_PER_IP, client_ip)],
+)
 def request_link(
     body: RequestLink,
     session: Session = Depends(get_session),
     sender: EmailSender = Depends(get_email_sender),
 ) -> dict[str, str]:
     email = tokens.normalize_email(body.email)
+    enforce(LOGIN_PER_EMAIL, email)
     raw = tokens.issue_token(session, email)
     if raw is not None:
         link = f"{settings.public_base_url}/auth/verify#token={raw}"

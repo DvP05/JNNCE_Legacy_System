@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.models import EntityKind
+from app.ratelimit import SEARCH_PER_IP, client_ip, rate_limited
 from app.search import service
 from app.search.schemas import SearchHit
 
@@ -20,7 +21,9 @@ def _kind_list(raw: str | None) -> list[EntityKind]:
     return [EntityKind(p) for p in dict.fromkeys(parts)]
 
 
-@router.get("/search", response_model=list[SearchHit])
+@router.get(
+    "/search", response_model=list[SearchHit], dependencies=[rate_limited(SEARCH_PER_IP, client_ip)]
+)
 def search(
     q: str = Query(...),
     branch_code: str = "CSE",
@@ -38,7 +41,11 @@ def search(
         raise HTTPException(status_code=404, detail="unknown branch")
 
 
-@router.get("/branches/{branch_code}/top-entities", response_model=list[SearchHit])
+@router.get(
+    "/branches/{branch_code}/top-entities",
+    response_model=list[SearchHit],
+    dependencies=[rate_limited(SEARCH_PER_IP, client_ip)],
+)
 def top_entities(
     branch_code: str,
     kind: str = Query(...),

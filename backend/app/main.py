@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.routes import router as auth_router
 from app.claims.routes import router as claims_router
-from app.config import settings
+from app.config import production_problems, settings
 from app.db import get_session
 from app.explainers.routes import router as explainers_router
 from app.pathway.routes import router as pathway_router
@@ -20,6 +20,10 @@ from app.twins.routes import router as twins_router
 
 
 def create_app() -> FastAPI:
+    if settings.env == "production":
+        problems = production_problems(settings)
+        if problems:
+            raise RuntimeError("Refusing to start in production: " + ", ".join(problems))
     if settings.email_backend == "smtp" and not (
         settings.smtp_host and settings.smtp_from
     ):

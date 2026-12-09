@@ -121,3 +121,11 @@ def attach_account(session: Session, person, email: str) -> TestClient:
     acct.person_id = person.id
     session.commit()
     return c
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiters() -> None:
+    from app import ratelimit
+
+    for limiter in ratelimit.ALL_LIMITERS:
+        limiter.reset()
