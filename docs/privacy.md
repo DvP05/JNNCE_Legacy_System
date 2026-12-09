@@ -78,6 +78,8 @@ The department can load its own graduates' records (CSE only in the pilot) so th
 - **Invites** are plain-text emails with a one-time link, with no tracking pixels and no click tracking. Send failures are recorded against the invite; there is no bounce processing.
 - **Analytics are counts only.** Per-day counts of path and twins requests, and the last-seen day on an account (updated at most once a day). No user IDs, IP addresses or cookies are stored for analytics.
 - **Where the data lives.** On the JNNCE college server, run by the college, with nightly backups kept for 14 days (see `deploy/RESTORE.md`).
+- **Erasure and backups.** An erased person's data is removed from the live database at once, but can remain in nightly backups for up to 14 days, plus in any off-site copies the college makes of those backups. If a backup is restored, staff repeat the erasures made since that backup (from an off-system log of erase requests: date, name, who handled it).
+- **Server secret.** The key that protects the erased-USN suppression list is the server's `SECRET_KEY`; it must never change after go-live and is backed up securely with the backups.
 
 ## What staff can see
 

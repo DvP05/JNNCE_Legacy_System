@@ -60,6 +60,7 @@ Things to know:
 
 - Imported people are counted in anonymous totals only. Their name is never shown until they claim the record and choose to be public.
 - Re-importing never overwrites a record that has been claimed ("Claimed — skipped").
+- A people-only upload (no events rows) replaces only each person's outcome (job, higher studies, other) and leaves their internships, projects and other events alone.
 - A person who has been erased is skipped on re-import ("Erased — skipped").
 - USN and email are visible to staff only.
 
@@ -84,6 +85,7 @@ Section **05 — Invites** lists imported people with their state (not invited, 
 - Press **Copy link** on a row and paste it into a message to that person. Or use **Download links (CSV)** to get a link for everyone listed.
 - Send each link to that person only. Shared links ask for the USN too, and every shared-link claim waits for your approval.
 - A shared link stops working after 5 wrong USNs for that person. Press **Copy link** again to send a fresh one; this makes the old link stop working, so only the newest one can be used.
+- Anyone who holds a shared link can use up those 5 tries with wrong USNs, which stops that person's shared links. If someone says their link "does not work", send a fresh link. Links that were emailed (section 4, step 3) are not affected.
 
 ## 5. Approve claims
 
@@ -98,6 +100,8 @@ Section **06 — Claims awaiting approval** lists claims that need a decision.
 Section **00 — Pilot** shows counts only: Imported, Invited, Claimed, Awaiting approval, Public, sign-ups, Active this week, and path and twins views in the last 7 days. It never shows names. If "Awaiting approval" keeps growing, approve claims more often. If "Invited" is high but "Claimed" low, remind people on WhatsApp.
 
 ## 7. Erase request
+
+Keep a log of every erase request **outside this system** (a notebook or spreadsheet: date, person's name, who handled it). If the database is ever restored from a backup, this log is how erasures made since that backup are repeated (see [deploy/RESTORE.md](../deploy/RESTORE.md)). Erased data can remain in backups for up to 14 days.
 
 A graduate who wants their record removed should ask the department (for example by email to the pilot coordinator).
 
