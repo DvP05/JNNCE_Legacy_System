@@ -389,3 +389,62 @@ def test_worker_loop_drains_and_cancels(session, staff_client, monkeypatch):
 
     asyncio.run(run())
     assert len(rec.sent) == 1
+
+
+def _live_links(session, pid):
+    from app.models import SingleUseLink
+
+    return session.query(SingleUseLink).filter_by(person_id=pid).all()
+
+
+def test_wrong_usn_budget_is_per_person_across_links(staff_client, session, make_member_client):
+    from app.claims import service as claim_service
+    from tests.test_claim_identity import _shared_link
+
+    _import(staff_client, session)
+    pid = _ids(session)["Asha Rao"]
+    t1 = _shared_link(staff_client, pid)
+    t2 = _shared_link(staff_client, pid)
+    from app.models import SingleUseLink
+
+    l1, l2 = sorted(_live_links(session, pid), key=lambda l: l.id)
+    for _ in range(3):
+        claim_service.record_wrong_usn(session, l1.id)
+    session.commit()
+    for _ in range(2):
+        claim_service.record_wrong_usn(session, l2.id)
+    session.commit()
+    session.expire_all()
+    from app.auth import tokens
+
+    assert all(l.expires_at <= tokens.utcnow() for l in _live_links(session, pid))
+    user = make_member_client("someone@example.com")
+    for t in (t1, t2):
+        r = _confirm(user, t, usn="4JN19CS001")
+        assert r.status_code == 400
+    # staff reissue: a fresh link works and the count restarts
+    t3 = _shared_link(staff_client, pid)
+    r = _confirm(user, t3, usn="4JN19CS001")
+    assert r.status_code == 201 and r.json()["status"] == "pending"
+
+
+def test_queue_skips_pending_and_account_attached(staff_client, session):
+    _import(staff_client, session)
+    ids = _ids(session)
+    a1, a2 = Account(email="a1@example.com"), Account(email="a2@example.com", person_id=ids["Asha Rao"])
+    session.add_all([a1, a2])
+    session.flush()
+    session.add(ClaimRequest(person_id=ids["Ravi K"], account_id=a1.id, status=ClaimStatus.pending,
+                             send_mode=LinkSendMode.shared, usn_matched=True, email_matched=False))
+    session.commit()
+    r = staff_client.post("/api/staff/invites/send", json={"person_ids": [ids["Ravi K"], ids["Asha Rao"]]})
+    assert r.json() == {"queued": 0, "skipped_no_email": 0, "skipped_claimed": 2}
+
+
+def test_export_csv_escapes_formula_names(staff_client, session):
+    _import(staff_client, session)
+    session.get(Person, _ids(session)["Mita S"]).display_name = "=HYPERLINK(\"x\")"
+    session.commit()
+    r = staff_client.get("/api/staff/invites/export.csv")
+    names = [x[0] for x in list(csv.reader(io.StringIO(r.text)))[1:]]
+    assert "'=HYPERLINK(\"x\")" in names and not any(n.startswith("=") for n in names)

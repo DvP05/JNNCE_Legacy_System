@@ -185,19 +185,30 @@ def confirm(
 
 
 def record_wrong_usn(session: Session, link_id: int) -> None:
-    """Count a wrong USN against the link; void it at MAX_WRONG_USN. Caller commits."""
-    attempts = session.execute(
+    """Count a wrong USN against the link; caller commits.
+
+    The budget is per person: the failed attempts of all of the person's live (unused,
+    unexpired) claim links are summed, and at MAX_WRONG_USN every live link is voided, so
+    holding several links does not multiply the guesses. Reissuing restarts the count.
+    """
+    person_id = session.execute(
         update(SingleUseLink)
         .where(SingleUseLink.id == link_id)
         .values(failed_attempts=SingleUseLink.failed_attempts + 1)
-        .returning(SingleUseLink.failed_attempts)
+        .returning(SingleUseLink.person_id)
     ).scalar_one_or_none()
-    if attempts is not None and attempts >= MAX_WRONG_USN:
-        session.execute(
-            update(SingleUseLink)
-            .where(SingleUseLink.id == link_id, SingleUseLink.used_at.is_(None))
-            .values(expires_at=tokens.utcnow())
-        )
+    if person_id is None:
+        return
+    now = tokens.utcnow()
+    live = (
+        SingleUseLink.person_id == person_id,
+        SingleUseLink.purpose == LinkPurpose.claim,
+        SingleUseLink.used_at.is_(None),
+        SingleUseLink.expires_at > now,
+    )
+    total = session.scalar(select(func.coalesce(func.sum(SingleUseLink.failed_attempts), 0)).where(*live))
+    if total is not None and total >= MAX_WRONG_USN:
+        session.execute(update(SingleUseLink).where(*live).values(expires_at=now))
 
 
 # ---- staff approval queue ----

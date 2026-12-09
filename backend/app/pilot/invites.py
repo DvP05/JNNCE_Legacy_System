@@ -4,7 +4,7 @@ import csv
 import io
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal, get_args
+from typing import Literal
 
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
@@ -31,7 +31,6 @@ from app.models import (
 from app.auth import tokens
 
 InviteState = Literal["not_invited", "queued", "invited", "failed", "pending", "claimed"]
-INVITE_STATES: tuple[str, ...] = get_args(InviteState)
 
 DRAIN_LOCK_KEY = 424242
 SUBJECT = "Your JNNCE Legacy record is ready to claim"
@@ -143,8 +142,8 @@ def queue_invites(session: Session, staff: Account, person_ids: list[int]) -> di
     counts = {"queued": 0, "skipped_no_email": 0, "skipped_claimed": 0}
     for pid in dict.fromkeys(person_ids):
         person = session.scalar(select(Person).where(Person.id == pid).with_for_update())
-        if person is None or person.claimed:
-            counts["skipped_claimed"] += 1
+        if person is None or not _still_claimable(session, person):
+            counts["skipped_claimed"] += 1  # claimed, pending claim or account attached
             continue
         contact = session.get(PersonContact, pid)
         if contact is None or not contact.email:
@@ -233,6 +232,9 @@ def drain_outbox(session: Session, sender: EmailSender, now: datetime) -> int:
     if not got:
         session.rollback()
         return 0
+    # Note: the daily cap counts per UTC day (it resets at 05:30 IST).
+    # A drain holds one transaction (advisory lock + row locks) while SMTP sends; that is
+    # acceptable at pilot scale (at most rate-per-minute sends per drain).
     sent_col = InviteOutbox.sent_at
     sent_today = session.scalar(
         select(func.count()).select_from(InviteOutbox).where(
