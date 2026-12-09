@@ -14,7 +14,7 @@ docker compose exec db createdb -U legacy legacy
 
 # 3. Load the dump (replace the file name)
 docker compose cp backups/legacy-20260101-020000.dump db:/tmp/restore.dump
-docker compose exec db pg_restore -U legacy -d legacy --no-owner /tmp/restore.dump
+docker compose exec db pg_restore -U legacy -d legacy --no-owner --no-acl /tmp/restore.dump
 docker compose exec db rm /tmp/restore.dump
 
 # 4. Start again
@@ -38,10 +38,10 @@ A backup you have never restored is not a backup. Once a term, restore the lates
 
 ```
 docker run -d --name restore-test -e POSTGRES_PASSWORD=x postgres:16-alpine
-sleep 5
+until docker exec restore-test pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done
 docker exec restore-test createdb -U postgres legacy
 docker cp backups/legacy-20260101-020000.dump restore-test:/tmp/restore.dump
-docker exec restore-test pg_restore -U postgres -d legacy --no-owner /tmp/restore.dump
+docker exec restore-test pg_restore -U postgres -d legacy --no-owner --no-acl /tmp/restore.dump
 docker exec restore-test psql -U postgres -d legacy -c "select count(*) from person"
 docker rm -f restore-test
 ```

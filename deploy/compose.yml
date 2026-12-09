@@ -46,7 +46,7 @@ services:
     environment:
       API_ORIGIN: http://api:8000
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/manifest.webmanifest"]
       interval: 5s
       timeout: 5s
       retries: 30

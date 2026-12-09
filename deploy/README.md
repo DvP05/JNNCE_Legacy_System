@@ -60,7 +60,7 @@ docker compose logs --tail 100
 
 ## 8. Backups
 
-The `backup` container writes a database dump every day at 02:00 server time to the folder `BACKUP_DIR` (default `deploy/backups`) and deletes dumps older than 14 days. Copy that folder off the server regularly. To restore, see [RESTORE.md](RESTORE.md).
+Backup files are owned by root; use `sudo` to copy or delete them. The `backup` container writes a database dump every day at 02:00 server time to the folder `BACKUP_DIR` (default `deploy/backups`) and deletes dumps older than 14 days. Copy that folder off the server regularly. To restore, see [RESTORE.md](RESTORE.md).
 
 ## 9. Troubleshooting
 
@@ -81,4 +81,5 @@ The `backup` container writes a database dump every day at 02:00 server time to 
 
 - Only Caddy publishes ports (80 and 443). The API, web app and database are reachable only on the private Docker network.
 - Rate limits use the visitor address. Caddy (configured without `trusted_proxies`) overwrites any client-supplied `X-Forwarded-For`, and the API runs uvicorn with `--proxy-headers --forwarded-allow-ips='*'`. Trusting every peer is safe only because the API port is not published; never add `ports:` to the `api` service.
+- The web app passes the visitor's `X-Forwarded-For` (set by Caddy) on to the API for pages it renders on the server, so each visitor gets their own rate-limit bucket. The web healthcheck uses a static route that makes no API call.
 - Rate-limit counters are kept in memory per API process (2 workers), so the effective limit can be up to twice the configured value.

@@ -71,6 +71,22 @@ jobs:
           echo "proxy ip: $proxy_ip"
           if echo "$logs" | grep -q " $proxy_ip:"; then echo "API sees Caddy's address, not the client's"; exit 1; fi
 
+      - name: Server-rendered pages forward the visitor address
+        run: |
+          # /search is rendered by the web container, which calls the API itself. The API must
+          # see the visitor's address (X-Forwarded-For forwarded by the web app), not the web
+          # container's, otherwise all visitors would share one rate-limit bucket. Two distinct
+          # real clients cannot be produced from a single CI runner, so we assert on the address
+          # the API logged for the server-side call instead.
+          docker compose -f deploy/compose.yml logs --no-color api | grep -c 'GET /api/search' > /tmp/before || true
+          curl -s -o /dev/null "http://localhost/search?q=ci"  # may be a 429 page after the previous step; the log line is what matters
+          web_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose -f deploy/compose.yml ps -q web)")
+          logs=$(docker compose -f deploy/compose.yml logs --no-color api | grep 'GET /api/search')
+          after=$(echo "$logs" | wc -l)
+          echo "web ip: $web_ip; search calls before=$(cat /tmp/before) after=$after"
+          [ "$after" -gt "$(cat /tmp/before)" ] || { echo "/search made no API call"; exit 1; }
+          if echo "$logs" | grep -q " $web_ip:"; then echo "API saw the web container's address"; exit 1; fi
+
       - name: Backup once
         run: |
           docker compose -f deploy/compose.yml exec -T backup /bin/sh /backup.sh once
@@ -81,11 +97,10 @@ jobs:
         run: |
           dump=$(ls deploy/backups/legacy-*.dump | head -1)
           docker run -d --name restore-test -e POSTGRES_PASSWORD=x postgres:16-alpine
-          for i in $(seq 1 30); do docker exec restore-test pg_isready -U postgres && break; sleep 2; done
-          sleep 3
+          for i in $(seq 1 30); do docker exec restore-test pg_isready -h 127.0.0.1 -U postgres && break; sleep 2; done
           docker exec restore-test createdb -U postgres legacy
           docker cp "$dump" restore-test:/tmp/restore.dump
-          docker exec restore-test pg_restore -U postgres -d legacy --no-owner /tmp/restore.dump
+          docker exec restore-test pg_restore -U postgres -d legacy --no-owner --no-acl /tmp/restore.dump
           docker exec restore-test psql -U postgres -d legacy -tAc "select version_num from alembic_version" | tee /dev/stderr | grep -q .
 
       - name: Logs on failure
