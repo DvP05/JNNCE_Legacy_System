@@ -83,7 +83,7 @@ Section **05 — Invites** lists imported people with their state (not invited, 
 
 - Press **Copy link** on a row and paste it into a message to that person. Or use **Download links (CSV)** to get a link for everyone listed.
 - Send each link to that person only. Shared links ask for the USN too, and every shared-link claim waits for your approval.
-- A shared link stops working after 5 wrong USNs for that person. Press **Copy link** again to send a fresh one.
+- A shared link stops working after 5 wrong USNs for that person. Press **Copy link** again to send a fresh one; this makes the old link stop working, so only the newest one can be used.
 
 ## 5. Approve claims
 
@@ -101,9 +101,8 @@ Section **00 — Pilot** shows counts only: Imported, Invited, Claimed, Awaiting
 
 A graduate who wants their record removed should ask the department (for example by email to the pilot coordinator).
 
-- **They have an account** (claimed, or a claim waiting): they can delete everything themselves on their profile page, **Delete my profile and data**. Staff cannot erase a person while an account is attached to the record. If a claim is waiting, reject the claim first, then erase the record.
-- **They never claimed it**: staff erase the record. Their name, USN, email and timeline are deleted, and the USN is remembered only as a one-way keyed hash (not the USN itself), so a later re-import skips them and they do not come back.
-- Erasing is done through the staff erase request `POST /api/staff/people/<person id>/erase` with the person's exact name as confirmation. The person id is the `#number` shown on their card in section 01 (Profiles, with "Show: all"). There is no erase button on the staff page yet; ask the IT team to run it for you.
+- **They never claimed it**: erase it yourself. Open section **05 — Invites**, find the person (use the batch filter), press **Erase**, type their name exactly as shown, and press **Erase for good**. Their name, USN, email, timeline, invites and links are deleted and the row disappears. The USN is remembered only as a one-way keyed hash (not the USN itself), so a later re-import skips them ("Erased — skipped") and they do not come back.
+- **They have an account** (they claimed it, or a claim is waiting): staff cannot erase them, and the page says "This person has an account; they can erase it from their profile." They can delete everything themselves on their profile page, **Delete my profile and data**. If their claim is **awaiting approval**, reject it first in section **06 — Claims awaiting approval**, then erase the record in section 05 (the page reminds you with "Reject the claim first, in section 06, then erase.").
 
 ## 8. If emails are not arriving
 

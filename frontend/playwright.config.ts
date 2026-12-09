@@ -5,7 +5,8 @@ export default defineConfig({
   testDir: "./e2e",
   testIgnore: "pwa.spec.ts",
   globalSetup: "./e2e/global-setup.ts",
-  timeout: 30_000,
+  timeout: 60_000,
+  expect: { timeout: 15_000 }, // cold dev compile of /me under parallel workers
   reporter: "list",
   use: { baseURL: "http://localhost:3000" },
   projects: [

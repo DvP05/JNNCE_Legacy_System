@@ -1,14 +1,25 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), refresh, push: vi.fn() }),
+}));
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
-  return { ...actual, listInvites: vi.fn(), sendInvites: vi.fn(), sharedLink: vi.fn() };
+  return {
+    ...actual,
+    listInvites: vi.fn(),
+    sendInvites: vi.fn(),
+    sharedLink: vi.fn(),
+    eraseImportedPerson: vi.fn(),
+  };
 });
 
 import { StaffInvites } from "@/components/StaffInvites";
 import {
   ApiError,
+  eraseImportedPerson,
   exportLinksUrl,
   listInvites,
   sendInvites,
@@ -204,5 +215,53 @@ describe("StaffInvites", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByText("Chetan S")).toBeInTheDocument();
     expect(screen.queryByText("Eshwar P")).not.toBeInTheDocument();
+  });
+
+  describe("erase", () => {
+    beforeEach(() => {
+      vi.mocked(eraseImportedPerson).mockReset();
+      refresh.mockReset();
+    });
+
+    it("keeps the confirm disabled until the exact name is typed", () => {
+      render(<StaffInvites initial={rows} />);
+      fireEvent.click(screen.getByRole("button", { name: "Erase Asha Rao" }));
+      const confirm = screen.getByRole("button", { name: "Erase Asha Rao for good" });
+      const field = screen.getByLabelText("Type Asha Rao to confirm");
+      expect(confirm).toBeDisabled();
+      fireEvent.change(field, { target: { value: "asha rao" } });
+      expect(confirm).toBeDisabled();
+      fireEvent.change(field, { target: { value: "Asha Rao" } });
+      expect(confirm).toBeEnabled();
+    });
+
+    it("erases, removes the row and refreshes", async () => {
+      vi.mocked(eraseImportedPerson).mockResolvedValue(undefined);
+      render(<StaffInvites initial={rows} />);
+      fireEvent.click(screen.getByRole("button", { name: "Erase Asha Rao" }));
+      fireEvent.change(screen.getByLabelText("Type Asha Rao to confirm"), {
+        target: { value: "Asha Rao" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Erase Asha Rao for good" }));
+      await waitFor(() => expect(eraseImportedPerson).toHaveBeenCalledWith(1, "Asha Rao"));
+      await waitFor(() => expect(screen.queryByText("Asha Rao")).not.toBeInTheDocument());
+      expect(refresh).toHaveBeenCalled();
+    });
+
+    it("shows the server's 409 message and keeps the row", async () => {
+      vi.mocked(eraseImportedPerson).mockRejectedValue(
+        new ApiError(409, "This person has an account; they can erase it from their profile."),
+      );
+      render(<StaffInvites initial={rows} />);
+      fireEvent.click(screen.getByRole("button", { name: "Erase Farah K" }));
+      fireEvent.change(screen.getByLabelText("Type Farah K to confirm"), {
+        target: { value: "Farah K" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Erase Farah K for good" }));
+      expect(await screen.findByText(/they can erase it from their profile/)).toBeInTheDocument();
+      expect(screen.getByText(/Reject the claim first, in section 06/)).toBeInTheDocument();
+      expect(screen.getAllByText("Farah K").length).toBeGreaterThan(0);
+      expect(refresh).not.toHaveBeenCalled();
+    });
   });
 });

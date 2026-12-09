@@ -3,9 +3,11 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { latestClaimLink, signIn } from "./helpers";
 
-// Needs a freshly seeded database: the sample people can be claimed only once.
-// Reset before re-running (see docs/pilot-runbook.md for the dev commands); the import step
-// itself tolerates an "unchanged" preview.
+// FRESH DATABASE ONLY. The sample people can be claimed (and erased) once, so this spec passes
+// once per database. Before every run: drop and recreate the `legacy` database, then
+// `uv run python -m alembic upgrade head` and `uv run python -m app.seed` (in backend/).
+// The import step tolerates an "unchanged" preview; the claim steps fail early if the sample
+// people are already claimed.
 test.setTimeout(240_000);
 
 const TEMPLATES = path.resolve(__dirname, "../../backend/app/pilot/templates");
@@ -58,6 +60,14 @@ test("pilot: import, invite, claim, approve, go public", async ({ browser }, inf
     const invites = staff.locator("section[aria-labelledby=invites-h]");
     await expect(invites.getByRole("table", { name: "Invites" })).toBeVisible();
 
+    // A claimed person has no "Copy link" button: this means the database was not reset.
+    for (const who of [EMAIL_PERSON.name, SHARED_PERSON.name]) {
+      await expect(
+        invites.getByRole("button", { name: `Copy link for ${who}` }),
+        `${who} is already claimed: pilot.spec needs a freshly reset database (see top of file)`,
+      ).toBeVisible();
+    }
+
     await invites.getByRole("button", { name: `Copy link for ${SHARED_PERSON.name}` }).click();
     let sharedUrl = "";
     const manual = invites.getByLabel(`Shared link for ${SHARED_PERSON.name}`);
@@ -101,7 +111,7 @@ test("pilot: import, invite, claim, approve, go public", async ({ browser }, inf
     // (6) Staff approves it.
     await staff.goto("/staff");
     await staff.getByRole("button", { name: `Approve ${SHARED_PERSON.name}` }).click();
-    await expect(staff.getByText("No claims waiting for approval.")).toBeVisible();
+    await expect(staff.getByRole("button", { name: `Approve ${SHARED_PERSON.name}` })).toHaveCount(0);
 
     // (7) Now the member can choose public.
     await b.goto("/me");
@@ -115,7 +125,27 @@ test("pilot: import, invite, claim, approve, go public", async ({ browser }, inf
 
     // (8) The dashboard counts both claims.
     await staff.goto("/staff");
+    // Absolute floor: parallel specs create and erase their own claimed people, so a delta is racy.
     expect(await claimedCount(staff)).toBeGreaterThanOrEqual(2);
+
+    // (9) Erase a sample person who never claimed; the row goes and a re-import skips them.
+    const ERASED = "Meena Shetty";
+    const inv = staff.locator("section[aria-labelledby=invites-h]");
+    await inv.getByRole("button", { name: `Erase ${ERASED}` }).click();
+    const confirmErase = inv.getByRole("button", { name: `Erase ${ERASED} for good` });
+    await expect(confirmErase).toBeDisabled();
+    await inv.getByLabel(`Type ${ERASED} to confirm`).fill(ERASED);
+    await confirmErase.click();
+    await expect(inv.getByRole("button", { name: `Erase ${ERASED}`, exact: true })).toHaveCount(0);
+    await expect(inv.getByRole("cell", { name: ERASED, exact: true })).toHaveCount(0);
+
+    await staff.reload();
+    await staff.getByLabel("Spreadsheet (.xlsx or .csv)").setInputFiles(SAMPLE);
+    await staff.getByRole("button", { name: "Preview", exact: true }).click();
+    const erasedSkipped = staff
+      .getByText("Erased — skipped", { exact: true })
+      .locator("xpath=preceding-sibling::p");
+    await expect(erasedSkipped).toHaveText("1");
 
     // The staff page, with import preview, invites and approvals on it, has no serious a11y issues.
     const { violations } = await new AxeBuilder({ page: staff }).analyze();

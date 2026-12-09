@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button, buttonClasses } from "@/components/ui/Button";
@@ -8,6 +9,8 @@ import { FormError } from "@/components/ui/FormError";
 import { stackTable as t } from "@/components/ui/stackTable";
 import { cn } from "@/lib/utils";
 import {
+  ApiError,
+  eraseImportedPerson,
   errorMessage,
   exportLinksUrl,
   listInvites,
@@ -54,7 +57,13 @@ function sentMessage(r: SendResult): string {
 const checkbox =
   "size-5 shrink-0 accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40";
 
+const WAITING_HINT = " Reject the claim first, in section 06, then erase.";
+
 export function StaffInvites({ initial }: { initial: InviteRow[] }) {
+  const router = useRouter();
+  const [erasing, setErasing] = useState<number | null>(null);
+  const [typed, setTyped] = useState("");
+  const [eraseError, setEraseError] = useState<string | null>(null);
   const [rows, setRows] = useState(initial);
   const [batch, setBatch] = useState<number | null>(null);
   const [state, setState] = useState<InviteState | null>(null);
@@ -170,6 +179,34 @@ export function StaffInvites({ initial }: { initial: InviteRow[] }) {
     } finally {
       setBusy(null);
     }
+  }
+
+  async function erase(r: InviteRow) {
+    if (typed !== r.display_name) return;
+    setBusy(r.person_id);
+    setEraseError(null);
+    setError(null);
+    setStatus(null);
+    try {
+      await eraseImportedPerson(r.person_id, typed);
+    } catch (e) {
+      let msg = errorMessage(e, "Couldn't erase this record — try again.");
+      if (e instanceof ApiError && e.status === 409 && r.state === "pending") msg += WAITING_HINT;
+      setEraseError(msg);
+      setBusy(null);
+      return;
+    }
+    setRows((rs) => rs.filter((x) => x.person_id !== r.person_id));
+    setSelected((s) => {
+      const n = new Set(s);
+      n.delete(r.person_id);
+      return n;
+    });
+    setErasing(null);
+    setTyped("");
+    setStatus(`Erased ${r.display_name}. A re-import will skip them.`);
+    setBusy(null);
+    router.refresh();
   }
 
   return (
@@ -362,7 +399,56 @@ export function StaffInvites({ initial }: { initial: InviteRow[] }) {
                           Copy link
                         </Button>
                       )}
+                      <Button
+                        variant="ghost"
+                        disabled={busy !== null}
+                        onClick={() => {
+                          setErasing(r.person_id);
+                          setTyped("");
+                          setEraseError(null);
+                        }}
+                        aria-label={`Erase ${r.display_name}`}
+                      >
+                        Erase
+                      </Button>
                     </div>
+                    {erasing === r.person_id && (
+                      <div className="mt-3 w-full space-y-3 sm:max-w-xs sm:ml-auto">
+                        <p className="text-sm text-ink">
+                          Deletes this person, their timeline and contact details for good.
+                        </p>
+                        <Field
+                          id={`erase-name-${r.person_id}`}
+                          label={`Type ${r.display_name} to confirm`}
+                          autoComplete="off"
+                          autoFocus
+                          value={typed}
+                          onChange={(e) => setTyped(e.target.value)}
+                        />
+                        {eraseError && (
+                          <p id={`erase-err-${r.person_id}`} className="text-sm text-danger-ink">
+                            {eraseError}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="danger"
+                            disabled={typed !== r.display_name || busy !== null}
+                            onClick={() => erase(r)}
+                            aria-label={`Erase ${r.display_name} for good`}
+                          >
+                            Erase for good
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            onClick={() => setErasing(null)}
+                            aria-label={`Cancel erasing ${r.display_name}`}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </td>
                 </tr>
               );

@@ -602,6 +602,11 @@ export function sendInvites(personIds: number[]): Promise<SendResult> {
   return postJson("/api/staff/invites/send", { person_ids: personIds });
 }
 
+/** Staff erase of a pre-loaded person: `confirm` must be their exact name. 409 if an account is attached. */
+export async function eraseImportedPerson(personId: number, confirm: string): Promise<void> {
+  await postJson(`/api/staff/people/${personId}/erase`, { confirm });
+}
+
 /** A shared-mode claim link (asks for the USN; the claim then needs staff approval). */
 export function sharedLink(personId: number): Promise<{ url: string }> {
   return postJson(`/api/staff/invites/${personId}/shared-link`, {});
