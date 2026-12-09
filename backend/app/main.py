@@ -16,6 +16,7 @@ from app.pathway.routes import router as pathway_router
 from app.pilot.erase_routes import router as erase_router
 from app.pilot.import_routes import router as import_router
 from app.pilot.invite_routes import router as invite_router
+from app.pilot.stats_routes import router as stats_router
 from app.profile.routes import router as profile_router
 from app.explore.routes import router as explore_router
 from app.search.routes import router as search_router
@@ -87,6 +88,7 @@ def create_app() -> FastAPI:
     app.include_router(import_router)
     app.include_router(invite_router)
     app.include_router(erase_router)
+    app.include_router(stats_router)
 
     return app
 

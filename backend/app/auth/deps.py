@@ -16,7 +16,13 @@ def optional_account(
     aid = auth_session.decode(cookie)
     if aid is None:
         return None
-    return session.get(Account, aid)
+    account = session.get(Account, aid)
+    if account is not None:
+        # Separate short transaction: never commits the route's own work.
+        from app.pilot.stats import touch_last_seen
+
+        touch_last_seen(session, account)
+    return account
 
 
 def current_account(account: Account | None = Depends(optional_account)) -> Account:
