@@ -148,7 +148,7 @@ def _role(session):
     return e.id
 
 
-def test_self_erase_removes_path_and_suppresses_student_usn(session):
+def test_self_erase_deletes_typed_usn_without_suppressing_it(session):
     b, dept, selfp, proctor = _world(session)
     pid = selfp.id
     c = attach_account(session, selfp, "self@example.com")
@@ -158,15 +158,31 @@ def test_self_erase_removes_path_and_suppresses_student_usn(session):
     _path_rows(session, selfp, b, proctor)
     r = c.request("DELETE", "/api/me", json={"confirm": "self@example.com"})
     assert r.status_code == 204
-    session.expire_all()
-    assert session.get(Person, pid) is None
-    for model in (StudentTarget, RoadmapStep, StudentUsn, ProctorBlock):
-        assert session.query(model).filter_by(person_id=pid).count() == 0
-    assert [m.usn for m in session.query(ProctorMentee).all()] == ["4JN22CS010"]
-    assert session.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4JN22CS009")).count() == 1
+    with Session(test_engine) as other:
+        assert other.get(Person, pid) is None
+        for model in (StudentTarget, RoadmapStep, StudentUsn, ProctorBlock):
+            assert other.query(model).filter_by(person_id=pid).count() == 0
+        # A typed USN is unverified: the sheet rows stay and nothing is suppressed.
+        assert sorted(m.usn for m in other.query(ProctorMentee).all()) == ["4JN22CS009", "4JN22CS010"]
+        assert other.query(ErasedUsn).count() == 0
 
 
-def test_staff_erase_removes_path_rows_and_suppresses_student_usn(session):
+def test_typed_usn_squatter_erase_cannot_knock_owner_off_sheet(session):
+    """B types A's USN (A is on the sheet, A has no person_contact), then B self-erases."""
+    b, dept, selfp, proctor = _world(session)
+    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CS050", mentee_name="A"))
+    session.commit()
+    squatter = attach_account(session, selfp, "self@example.com")
+    assert squatter.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS050"}).status_code == 200
+    r = squatter.request("DELETE", "/api/me", json={"confirm": "self@example.com"})
+    assert r.status_code == 204
+    with Session(test_engine) as other:
+        assert other.query(ProctorMentee).filter_by(usn="4JN22CS050").count() == 1
+        assert other.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4JN22CS050")).count() == 0
+        assert other.query(StudentUsn).filter_by(usn="4JN22CS050").count() == 0
+
+
+def test_staff_erase_removes_path_rows_and_suppresses_department_usn(session):
     from app.pilot.erase import erase_imported_person
 
     b, dept, selfp, proctor = _world(session)
@@ -175,13 +191,14 @@ def test_staff_erase_removes_path_rows_and_suppresses_student_usn(session):
     _path_rows(session, dept, b, proctor)
     erase_imported_person(session, None, pid, "Dept")
     session.commit()
-    for model in (StudentTarget, RoadmapStep, ProctorBlock):
-        assert session.query(model).filter_by(person_id=pid).count() == 0
-    assert session.query(ProctorMentee).count() == 0
-    assert session.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4JN22CS001")).count() == 1
+    with Session(test_engine) as other:
+        for model in (StudentTarget, RoadmapStep, ProctorBlock):
+            assert other.query(model).filter_by(person_id=pid).count() == 0
+        assert other.query(ProctorMentee).count() == 0
+        assert other.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4JN22CS001")).count() == 1
 
 
-def test_suppress_person_falls_back_to_student_usn(session):
+def test_suppress_person_ignores_typed_usn(session):
     from app.pilot.erase import suppress_person
 
     b, dept, selfp, proctor = _world(session)
@@ -189,4 +206,25 @@ def test_suppress_person_falls_back_to_student_usn(session):
     session.commit()
     suppress_person(session, selfp.id)
     session.commit()
-    assert session.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4JN22CS077")).count() == 1
+    assert session.query(ErasedUsn).count() == 0
+
+
+def test_withdraw_clears_every_active_sharing_consent(session):
+    b, dept, selfp, proctor = _world(session)
+    c = attach_account(session, dept, "dept@example.com")
+    assert c.put("/api/me/share", json={"sharing": True}).status_code == 200
+    first = session.query(Consent).filter_by(person_id=dept.id, purpose=ConsentPurpose.proctor_sharing).one()
+    # Simulate the race that left two active rows: a duplicate grant.
+    session.add(Consent(
+        account_id=first.account_id, person_id=dept.id, purpose=ConsentPurpose.proctor_sharing
+    ))
+    session.commit()
+    assert session.query(Consent).filter_by(
+        person_id=dept.id, purpose=ConsentPurpose.proctor_sharing, withdrawn_at=None
+    ).count() == 2
+    assert c.put("/api/me/share", json={"sharing": False}).json()["sharing"] is False
+    with Session(test_engine) as other:
+        assert other.query(Consent).filter_by(
+            person_id=dept.id, purpose=ConsentPurpose.proctor_sharing, withdrawn_at=None
+        ).count() == 0
+        assert not is_sharing(other, dept.id)

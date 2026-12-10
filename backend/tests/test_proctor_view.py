@@ -231,6 +231,49 @@ def test_not_mine_blocks_and_unmatches(session, make_member_client):
     assert r.status_code == 409 and r.json()["detail"] == NO_LINK
 
 
+def test_not_mine_frees_a_squatted_typed_usn(session, make_member_client):
+    """A squatter typed X; the proctor says "Not my mentee"; the real student can now share X."""
+    w = _world(session)
+    rao = make_member_client("rao@example.com")
+    squatter = make_person(session, w["b"], "Squatter Account", batch_year=YEAR + 1)
+    real = make_person(session, w["b"], "Real Account", batch_year=YEAR + 1)
+    session.add(ProctorMentee(proctor_id=w["a"].id, branch_id=w["b"].id, usn="4JN22CS040",
+                              mentee_name="Real Sheet"))
+    session.commit()
+    sq_c = attach_account(session, squatter, "squat@example.com")
+    assert sq_c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS040"}).status_code == 200
+    real_c = attach_account(session, real, "real@example.com")
+    assert real_c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS040"}).status_code == 409
+    mid = _mentee(session, "4JN22CS040").id
+    assert rao.post(f"/api/proctor/mentees/{mid}/not-mine").status_code == 204
+    with Session(test_engine) as other:
+        assert other.query(ProctorBlock).filter_by(
+            proctor_id=w["a"].id, person_id=squatter.id
+        ).count() == 1
+        assert other.query(StudentUsn).filter_by(person_id=squatter.id).count() == 0
+    r = real_c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS040"})
+    assert r.status_code == 200 and r.json()["proctor_name"] == "Dr Rao"
+    d = rao.get(f"/api/proctor/mentees/{mid}").json()
+    assert d["row"]["shared"] is True and d["row"]["display_name"] == "Real Account"
+
+
+def test_not_mine_keeps_department_contact(session, make_member_client):
+    w = _world(session)
+    rao = make_member_client("rao@example.com")
+    dept = make_person(session, w["b"], "Dept Account", batch_year=YEAR + 1)
+    session.add(PersonContact(person_id=dept.id, branch_id=w["b"].id, usn="4JN22CS041", email="d@x.com"))
+    session.add(ProctorMentee(proctor_id=w["a"].id, branch_id=w["b"].id, usn="4JN22CS041",
+                              mentee_name="Dept Sheet"))
+    session.commit()
+    dept_c = attach_account(session, dept, "dept@example.com")
+    assert dept_c.put("/api/me/share", json={"sharing": True}).status_code == 200
+    mid = _mentee(session, "4JN22CS041").id
+    assert rao.post(f"/api/proctor/mentees/{mid}/not-mine").status_code == 204
+    with Session(test_engine) as other:
+        assert other.query(ProctorBlock).filter_by(proctor_id=w["a"].id, person_id=dept.id).count() == 1
+        assert other.query(PersonContact).filter_by(person_id=dept.id).count() == 1
+
+
 def test_block_is_per_proctor(session):
     w = _world(session)
     other_m = _mentee(session, "4JN22CS009")
@@ -335,6 +378,10 @@ def test_staff_clears_block(session, make_member_client, monkeypatch):
     assert r.status_code == 204
     with Session(test_engine) as other:
         assert other.query(ProctorBlock).count() == 0
+    # "Not my mentee" freed Stu's typed USN (ruling P9): once the block is cleared,
+    # Stu re-enters it and matches again.
+    assert _rows(rao)["Stu Sheet"]["shared"] is False
+    assert w["stu_c"].put("/api/me/share", json={"sharing": True, "usn": "4JN22CS001"}).status_code == 200
     assert _rows(rao)["Stu Sheet"]["shared"] is True
 
 

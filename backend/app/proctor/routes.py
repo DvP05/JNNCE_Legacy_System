@@ -2,13 +2,22 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.deps import current_staff
 from app.db import get_session
-from app.models import Account, Branch, Person, Proctor, ProctorBlock, ProctorMentee
+from app.models import (
+    Account,
+    Branch,
+    Person,
+    PersonContact,
+    Proctor,
+    ProctorBlock,
+    ProctorMentee,
+    StudentUsn,
+)
 from app.proctor.matching import BRANCH
 from app.proctor.matching import current_proctor
 from app.proctor.views import (
@@ -76,6 +85,10 @@ def not_mine(
     person = sharing_person(session, mentee)
     if person is None:
         raise HTTPException(status_code=409, detail=NO_LINK)
+    # Matched through a USN they only typed (no department contact): drop that typed
+    # USN too, so the real student can claim it. Same transaction as the block.
+    if not session.scalar(select(exists().where(PersonContact.person_id == person.id))):
+        session.execute(delete(StudentUsn).where(StudentUsn.person_id == person.id))
     session.add(ProctorBlock(proctor_id=proctor.id, person_id=person.id))
     try:
         session.commit()

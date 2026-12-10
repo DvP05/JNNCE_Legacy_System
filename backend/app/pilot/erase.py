@@ -22,37 +22,45 @@ from app.models import (
 from app.pilot.usn import usn_hmac
 
 
-def _person_usns(session: Session, person_id: int) -> set[str]:
-    usns = set(session.scalars(select(PersonContact.usn).where(PersonContact.person_id == person_id)))
-    usns |= set(session.scalars(select(StudentUsn.usn).where(StudentUsn.person_id == person_id)))
-    return usns
+def _department_usns(session: Session, person_id: int) -> list[tuple[int, str]]:
+    """(branch_id, usn) for every department ``person_contact`` USN the person holds.
+
+    A USN the person merely typed (``student_usn``) is unverified and never counts:
+    erasing it must not suppress or strip the sheet row of whoever really owns it.
+    """
+    return [
+        (branch_id, usn)
+        for branch_id, usn in session.execute(
+            select(PersonContact.branch_id, PersonContact.usn).where(
+                PersonContact.person_id == person_id
+            )
+        )
+    ]
 
 
 def suppress_person(session: Session, person_id: int) -> None:
-    """Remember an erased person's USN (as an HMAC) so a re-import skips it."""
-    usn = session.scalar(select(PersonContact.usn).where(PersonContact.person_id == person_id))
-    if usn is None:
-        usn = session.scalar(select(StudentUsn.usn).where(StudentUsn.person_id == person_id))
-    if usn is None:
-        return
-    session.execute(
-        pg_insert(ErasedUsn)
-        .values(usn_hmac=usn_hmac(usn))
-        .on_conflict_do_nothing(index_elements=["usn_hmac"])
-    )
+    """Remember an erased person's department USN(s) (as HMACs) so a re-import skips them.
+
+    A typed ``student_usn`` is never suppressed; it is simply deleted with the person.
+    """
+    for _, usn in _department_usns(session, person_id):
+        session.execute(
+            pg_insert(ErasedUsn)
+            .values(usn_hmac=usn_hmac(usn))
+            .on_conflict_do_nothing(index_elements=["usn_hmac"])
+        )
 
 
 def erase_path_data(session: Session, person_id: int) -> None:
-    """Delete a person's path rows and every proctor-sheet row carrying their USN.
+    """Delete a person's path rows and the proctor-sheet rows carrying their department USN.
 
-    Call before the person row is deleted, while their USN rows still exist.
+    Call before the person row is deleted, while their contact rows still exist. A typed
+    ``student_usn`` row is deleted but never removes anyone's sheet row.
     """
-    person = session.get(Person, person_id)
-    usns = _person_usns(session, person_id)
-    if person is not None and usns:
+    for branch_id, usn in _department_usns(session, person_id):
         session.execute(
             delete(ProctorMentee).where(
-                ProctorMentee.branch_id == person.branch_id, ProctorMentee.usn.in_(usns)
+                ProctorMentee.branch_id == branch_id, ProctorMentee.usn == usn
             )
         )
     session.execute(delete(ProctorBlock).where(ProctorBlock.person_id == person_id))

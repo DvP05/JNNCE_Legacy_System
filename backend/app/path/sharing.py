@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -24,18 +24,17 @@ NO_PROCTOR = "Your department hasn't listed a proctor for you yet."
 USN_TAKEN = "This USN is already linked; ask your department."
 
 
-def _active_consent(session: Session, person_id: int) -> Consent | None:
-    return session.scalar(
-        select(Consent).where(
-            Consent.person_id == person_id,
-            Consent.purpose == ConsentPurpose.proctor_sharing,
-            Consent.withdrawn_at.is_(None),
-        )
+def _active_sharing(person_id: int):
+    return (
+        Consent.person_id == person_id,
+        Consent.purpose == ConsentPurpose.proctor_sharing,
+        Consent.withdrawn_at.is_(None),
     )
 
 
 def is_sharing(session: Session, person_id: int) -> bool:
-    return _active_consent(session, person_id) is not None
+    """True while any proctor_sharing consent for the person is unwithdrawn."""
+    return bool(session.scalar(select(exists().where(*_active_sharing(person_id)))))
 
 
 def _usn_and_source(session: Session, person_id: int) -> tuple[str | None, str | None]:
@@ -111,10 +110,16 @@ def _store_usn(session: Session, person: Person, raw: str) -> None:
 def set_sharing(
     session: Session, account: Account, person: Person, sharing: bool, usn: str | None
 ) -> None:
+    # Serialise share/withdraw per person so two concurrent "share on" requests
+    # cannot both see no active consent and grant twice.
+    session.scalar(select(Person.id).where(Person.id == person.id).with_for_update())
     if not sharing:
-        active = _active_consent(session, person.id)
-        if active is not None:
-            active.withdrawn_at = datetime.now(UTC)
+        # Withdraw every active row, so a duplicate left by an older race is cleared too.
+        session.execute(
+            update(Consent)
+            .where(*_active_sharing(person.id))
+            .values(withdrawn_at=datetime.now(UTC))
+        )
         session.flush()
         return
     known, source = _usn_and_source(session, person.id)
@@ -122,7 +127,7 @@ def set_sharing(
         _store_usn(session, person, usn)
     elif known is None:
         raise PathError(422, "Enter your USN to share with your proctor.")
-    if _active_consent(session, person.id) is None:
+    if not is_sharing(session, person.id):
         _grant(session, account, person, ConsentPurpose.proctor_sharing)
     session.flush()
 
