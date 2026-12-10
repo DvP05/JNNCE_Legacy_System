@@ -19,6 +19,7 @@ from app.pilot.erase_routes import router as erase_router
 from app.pilot.import_routes import router as import_router
 from app.pilot.invite_routes import router as invite_router
 from app.pilot.stats_routes import router as stats_router
+from app.proctor.import_routes import router as proctor_import_router
 from app.proctor.routes import router as proctor_router
 from app.proctor.routes import staff_router as proctor_staff_router
 from app.profile.routes import router as profile_router
@@ -97,6 +98,7 @@ def create_app() -> FastAPI:
     app.include_router(stats_router)
     app.include_router(proctor_router)
     app.include_router(proctor_staff_router)
+    app.include_router(proctor_import_router)
 
     return app
 

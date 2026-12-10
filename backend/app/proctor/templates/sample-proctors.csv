@@ -1,0 +1,5 @@
+proctor_email,proctor_name,mentee_usn,mentee_name,mentee_batch_year
+e2e-proctor@example.com,Dr Meera Rao,4JN26CS001,Asha Kumar,2026
+e2e-proctor@example.com,Dr Meera Rao,4JN26CS002,Bala Gowda,2026
+e2e-proctor2@example.com,Prof Anil Iyer,4JN26CS003,Chitra Shetty,2026
+e2e-proctor2@example.com,Prof Anil Iyer,4JN26CS004,Dev Patil,2026

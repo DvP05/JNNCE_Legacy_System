@@ -21,11 +21,15 @@ from app.models import (
     Account,
     ClaimRequest,
     ClaimStatus,
+    Consent,
+    ConsentPurpose,
     DailyViewCount,
     InviteOutbox,
     OutboxStatus,
     Person,
     PersonOrigin,
+    ProctorMentee,
+    StudentTarget,
     Visibility,
 )
 
@@ -86,6 +90,9 @@ class PilotStats(BaseModel):
     signups_no_profile: int
     weekly_active: int
     views_7d: dict[str, int]
+    students_with_target: int
+    students_sharing: int
+    discussions_30d: int
 
 
 def _count(session: Session, stmt) -> int:
@@ -138,6 +145,28 @@ def pilot_stats(session: Session) -> PilotStats:
             session,
             select(func.count()).select_from(Account).where(
                 Account.last_seen_at >= now - timedelta(days=7)
+            ),
+        ),
+        students_with_target=_count(
+            session,
+            select(func.count()).select_from(StudentTarget)
+            .join(Person, Person.id == StudentTarget.person_id)
+            .where(Person.batch_year >= year),
+        ),
+        students_sharing=_count(
+            session,
+            select(func.count(func.distinct(Consent.person_id)))
+            .join(Person, Person.id == Consent.person_id)
+            .where(
+                Consent.purpose == ConsentPurpose.proctor_sharing,
+                Consent.withdrawn_at.is_(None),
+                Person.batch_year >= year,
+            ),
+        ),
+        discussions_30d=_count(
+            session,
+            select(func.count()).select_from(ProctorMentee).where(
+                ProctorMentee.last_discussed_at >= now - timedelta(days=30)
             ),
         ),
         views_7d={"pathway": int(views.get("pathway", 0)), "twins": int(views.get("twins", 0))},
