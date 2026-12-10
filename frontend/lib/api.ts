@@ -745,3 +745,90 @@ export function setShare(sharing: boolean, usn?: string): Promise<ShareState> {
     body: JSON.stringify(usn ? { sharing, usn } : { sharing }),
   });
 }
+
+// ---------------------------------------------------------------- proctors
+
+export type MenteeFilter = "shared" | "not_shared" | "not_discussed_30d";
+
+/**
+ * One mentee as their proctor sees them. A non-sharing mentee carries only the
+ * sheet's name and batch (shared false, everything else null).
+ */
+export type MenteeRow = {
+  mentee_id: number;
+  mentee_name: string;
+  batch_year: number | null;
+  shared: boolean;
+  display_name: string | null;
+  target_role_name: string | null;
+  /** "Target has too few seniors yet" when the target role can't be shown. */
+  target_note: string | null;
+  top_gaps: GapItem[] | null;
+  steps_done: number | null;
+  steps_total: number | null;
+  last_updated: string | null;
+  last_discussed_at: string | null;
+};
+
+export type MenteeDetail = {
+  row: MenteeRow;
+  radar: GapRadarResult | null;
+  roadmap: RoadmapStep[] | null;
+};
+
+export type ProctorSummary = { id: number; name: string; email: string; mentees: number };
+
+export type ProctorImportResult = {
+  proctors: number;
+  mentees: number;
+  matched_students: number;
+  skipped_erased: number;
+  errors: RowError[];
+  /** False on a preview, and on a commit refused because rows have errors. */
+  committed: boolean;
+};
+
+export type ProctorTemplate = "proctors.csv" | "sample-proctors.csv";
+
+function filterQuery(filter?: MenteeFilter | null): string {
+  return filter ? `?${new URLSearchParams({ filter })}` : "";
+}
+
+export function listProctorMentees(filter?: MenteeFilter | null): Promise<MenteeRow[]> {
+  return request(`/api/proctor/mentees${filterQuery(filter)}`);
+}
+
+export function getProctorMentee(id: number): Promise<MenteeDetail> {
+  return request(`/api/proctor/mentees/${id}`);
+}
+
+export async function markDiscussed(id: number): Promise<void> {
+  await postJson(`/api/proctor/mentees/${id}/discussed`, {});
+}
+
+/** Detaches a sharing student from this proctor's list (409 when none is linked). */
+export async function notMyMentee(id: number): Promise<void> {
+  await postJson(`/api/proctor/mentees/${id}/not-mine`, {});
+}
+
+/** Staff: exactly what that proctor sees. */
+export function staffProctorView(proctorId: number, filter?: MenteeFilter | null): Promise<MenteeRow[]> {
+  return request(`/api/staff/proctors/${proctorId}/view${filterQuery(filter)}`);
+}
+
+export function staffProctorMentee(proctorId: number, menteeId: number): Promise<MenteeDetail> {
+  return request(`/api/staff/proctors/${proctorId}/mentees/${menteeId}`);
+}
+
+export function proctorTemplateUrl(name: ProctorTemplate): string {
+  return `/api/staff/proctor-import/template/${name}`;
+}
+
+export function previewProctorImport(files: File[]): Promise<ProctorImportResult> {
+  return postFiles("/api/staff/proctor-import/preview", files);
+}
+
+/** Refused (committed false, nothing saved) while any row has errors. */
+export function commitProctorImport(files: File[]): Promise<ProctorImportResult> {
+  return postFiles("/api/staff/proctor-import/commit", files);
+}

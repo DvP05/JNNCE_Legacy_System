@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
@@ -99,12 +100,68 @@ function StatusControl({
   );
 }
 
+const STATUS_LABEL: Record<StepStatus, string> = { planned: "Planned", doing: "Doing", done: "Done" };
+
+function stepLabel(s: RoadmapStep, i: number) {
+  return [`Step ${String(i + 1).padStart(2, "0")}`, KIND_LABEL[s.kind ?? ""] ?? "Own step"];
+}
+
+/** A student's roadmap as their proctor sees it: steps, status and notes, nothing to change. */
+function RoadmapView({ steps }: { steps: RoadmapStep[] }) {
+  if (steps.length === 0) {
+    return (
+      <div className="space-y-1">
+        <p className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">Nothing planned yet</p>
+        <p className="max-w-[60ch] text-ink-muted">They haven&apos;t added any steps.</p>
+      </div>
+    );
+  }
+  const done = steps.filter((s) => s.status === "done").length;
+  return (
+    <div className="space-y-5">
+      <FileLabel parts={[`${steps.length} ${steps.length === 1 ? "step" : "steps"}`, `${done} done`]} />
+      <ol className="space-y-3">
+        {steps.map((s, i) => (
+          <Card as="li" key={s.id} className="space-y-3">
+            <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+              <div className="min-w-0 space-y-1.5">
+                <FileLabel parts={stepLabel(s, i)} />
+                <h4
+                  className={cn(
+                    "break-words font-display text-xl font-bold leading-tight tracking-[-0.01em]",
+                    s.status === "done" ? "text-ink-muted" : "text-ink",
+                  )}
+                >
+                  {s.title}
+                </h4>
+              </div>
+              <Badge tone={s.status === "done" ? "success" : s.status === "doing" ? "warning" : "neutral"}>
+                {STATUS_LABEL[s.status]}
+              </Badge>
+            </div>
+            {s.note && <p className="max-w-[60ch] whitespace-pre-line break-words text-ink">{s.note}</p>}
+          </Card>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 /**
  * The student's own roadmap. Controlled: the parent holds the steps so gaps
  * added from the radar appear here too. Each change goes straight to the API;
- * the server's answer replaces the local copy.
+ * the server's answer replaces the local copy. `readOnly` shows it to a proctor.
  */
-export function Roadmap({
+export function Roadmap(
+  props:
+    | { steps: RoadmapStep[]; readOnly: true }
+    | { steps: RoadmapStep[]; onStepsChange: (steps: RoadmapStep[]) => void; pending?: boolean; readOnly?: false },
+) {
+  if (props.readOnly) return <RoadmapView steps={props.steps} />;
+  return <RoadmapEditor {...props} />;
+}
+
+function RoadmapEditor({
   steps,
   onStepsChange,
   pending = false,
@@ -246,7 +303,7 @@ export function Roadmap({
             {steps.map((s, i) => (
               <Card as="li" key={s.id} className="space-y-4">
                 <div className="min-w-0 space-y-1.5">
-                  <FileLabel parts={[`Step ${String(i + 1).padStart(2, "0")}`, KIND_LABEL[s.kind ?? ""] ?? "Your own step"]} />
+                  <FileLabel parts={[stepLabel(s, i)[0], KIND_LABEL[s.kind ?? ""] ?? "Your own step"]} />
                   <h4
                     className={cn(
                       "break-words font-display text-xl font-bold leading-tight tracking-[-0.01em]",

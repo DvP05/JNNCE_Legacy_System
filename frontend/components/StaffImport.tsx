@@ -1,17 +1,23 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
-import { Button, buttonClasses } from "@/components/ui/Button";
+import { useState } from "react";
+import {
+  fileNames,
+  ImportPicker,
+  ImportProblems,
+  importH3 as h3,
+  rowsWord,
+  textLink,
+  useStagedImport,
+} from "@/components/ImportParts";
+import { buttonClasses } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Field } from "@/components/ui/Field";
 import { FileLabel } from "@/components/ui/FileLabel";
 import { FormError } from "@/components/ui/FormError";
 import { Stat } from "@/components/ui/Stat";
-import { stackTable as t } from "@/components/ui/stackTable";
 import {
   commitImport,
-  errorMessage,
   importTemplateUrl,
   previewImport,
   type ImportPreview,
@@ -28,17 +34,6 @@ const KIND_LABEL: Record<string, string> = {
   certification: "Certifications",
   program: "Programmes",
 };
-
-const textLink =
-  "inline-flex min-h-11 items-center rounded-md px-1 text-sm font-medium text-ink underline decoration-rule " +
-  "underline-offset-4 transition-colors duration-150 hover:decoration-ink motion-reduce:transition-none " +
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
-const h3 = "font-display text-xl font-bold tracking-[-0.02em] text-ink";
-
-function rowsWord(n: number): string {
-  return n === 1 ? "1 row" : `${n} rows`;
-}
 
 function TemplateLink({ name, children }: { name: ImportTemplate; children: string }) {
   return (
@@ -69,39 +64,7 @@ function Counts({ data }: { data: ImportPreview }) {
 }
 
 function Problems({ data, id }: { data: ImportPreview; id: string }) {
-  if (data.errors.length === 0) return null;
-  return (
-    <div className="min-w-0 space-y-3">
-      <h3 id={id} className={h3}>
-        {`Problems to fix (${data.errors.length})`}
-      </h3>
-      <p className="text-sm text-ink-muted">
-        Rows with a problem are held back. Fix them in the spreadsheet and preview again.
-      </p>
-      <table aria-labelledby={id} className={t.table}>
-        <thead className={t.thead}>
-          <tr className="border-b border-rule">
-            <th scope="col" className={t.th}>Sheet</th>
-            <th scope="col" className={t.th}>Row</th>
-            <th scope="col" className={t.th}>Column</th>
-            <th scope="col" className={t.th}>Problem</th>
-          </tr>
-        </thead>
-        <tbody className={t.tbody}>
-          {data.errors.map((e, i) => (
-            <tr key={`${e.sheet}-${e.row}-${i}`} className={t.tr}>
-              <td data-label="Sheet" className={t.td}>{e.sheet}</td>
-              <td data-label="Row" className={`${t.td} tabular-nums`}>{e.row}</td>
-              <td data-label="Column" className={`${t.td} break-all font-mono text-xs`}>
-                {e.column ?? "—"}
-              </td>
-              <td data-label="Problem" className={`${t.td} break-words`}>{e.message}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <ImportProblems errors={data.errors} id={id} />;
 }
 
 function NewNames({ data }: { data: ImportPreview }) {
@@ -137,54 +100,23 @@ function NewNames({ data }: { data: ImportPreview }) {
 
 export function StaffImport() {
   const router = useRouter();
-  const [files, setFiles] = useState<File[]>([]);
-  // The preview keeps the exact files it was made from: commit sends those, never newer picks.
-  const [preview, setPreview] = useState<{ data: ImportPreview; files: File[] } | null>(null);
-  // Bumped on every file pick; a preview response for an older pick is dropped.
-  const pick = useRef(0);
+  const imp = useStagedImport(previewImport, "import-files");
+  const { preview, busy, error } = imp;
   const [result, setResult] = useState<{ data: ImportPreview; names: string } | null>(null);
-  const [busy, setBusy] = useState<"preview" | "commit" | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const rows = preview ? preview.data.new + preview.data.updated : 0;
-  const fileNames = (fs: File[]) => fs.map((f) => f.name).join(", ");
 
-  async function onPreview(e: FormEvent) {
-    e.preventDefault();
-    if (files.length === 0) return;
-    setBusy("preview");
-    setError(null);
-    setResult(null);
-    const sent = files;
-    const id = pick.current;
-    try {
-      const data = await previewImport(sent);
-      if (id === pick.current) setPreview({ data, files: sent });
-    } catch (err) {
-      if (id === pick.current) setError(errorMessage(err, "Couldn't read that file — try again."));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function onCommit() {
-    if (!preview || rows === 0) return;
-    setBusy("commit");
-    setError(null);
-    const sent = preview.files;
-    try {
-      const data = await commitImport(sent);
-      setResult({ data, names: fileNames(sent) });
-      setPreview(null);
-      setFiles([]);
-      const input = document.getElementById("import-files") as HTMLInputElement | null;
-      if (input) input.value = "";
-      router.refresh();
-    } catch (err) {
-      setError(errorMessage(err, "The import didn't go through — nothing was saved. Try again."));
-    } finally {
-      setBusy(null);
-    }
+  function onCommit() {
+    if (rows === 0) return;
+    void imp.runCommit(
+      commitImport,
+      (data, sent) => {
+        setResult({ data, names: fileNames(sent) });
+        imp.reset();
+        router.refresh();
+      },
+      "The import didn't go through — nothing was saved. Try again.",
+    );
   }
 
   return (
@@ -217,42 +149,25 @@ export function StaffImport() {
       </Card>
 
       <Card label={<FileLabel parts={["Step 2", "Preview, then import"]} />}>
-        <form onSubmit={onPreview} className="space-y-4">
-          <Field
-            id="import-files"
-            type="file"
-            label="Spreadsheet (.xlsx or .csv)"
-            accept=".xlsx,.csv"
-            multiple
-            hint="One .xlsx, or people.csv with events.csv. Preview saves nothing."
-            disabled={busy !== null}
-            onChange={(e) => {
-              pick.current += 1;
-              setFiles(Array.from(e.currentTarget.files ?? []));
-              setPreview(null);
-              setResult(null);
-              setError(null);
-            }}
-            className="max-w-xl"
-          />
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <Button
-              type="submit"
-              variant="secondary"
-              disabled={files.length === 0 || busy !== null}
-              className="w-full sm:w-auto"
-            >
-              Preview
-            </Button>
-            <Button
-              onClick={onCommit}
-              disabled={!preview || rows === 0 || busy !== null}
-              className="w-full sm:w-auto"
-            >
-              {preview ? `Import ${rowsWord(rows)}` : "Import rows"}
-            </Button>
-          </div>
-        </form>
+        <ImportPicker
+          inputId="import-files"
+          label="Spreadsheet (.xlsx or .csv)"
+          multiple
+          hint="One .xlsx, or people.csv with events.csv. Preview saves nothing."
+          busy={busy !== null}
+          hasFiles={imp.files.length > 0}
+          onPick={(fs) => {
+            imp.choose(fs);
+            setResult(null);
+          }}
+          onPreview={() => {
+            setResult(null);
+            void imp.runPreview("Couldn't read that file — try again.");
+          }}
+          importLabel={preview ? `Import ${rowsWord(rows)}` : "Import rows"}
+          importDisabled={!preview || rows === 0}
+          onImport={onCommit}
+        />
         <FormError className="mt-4">{error}</FormError>
         <p aria-live="polite" className="sr-only">
           {busy === "preview" ? "Reading the file…" : busy === "commit" ? "Importing…" : ""}

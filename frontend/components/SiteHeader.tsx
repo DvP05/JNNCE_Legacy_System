@@ -4,6 +4,7 @@ import { SearchBox } from "@/components/SearchBox";
 import { SignOutButton } from "@/components/SignOutButton";
 import { LiveMeta } from "@/components/ui/LiveMeta";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { mainLinks } from "@/lib/nav";
 import { getMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -19,13 +20,7 @@ export async function SiteHeader() {
     // API unreachable: render the signed-out header rather than break every page.
   }
 
-  const links = [
-    { href: "/roles", label: "Roles" },
-    { href: "/twins", label: "Path Twins" },
-    { href: "/explore", label: "Explore" },
-    ...(me ? [{ href: "/me", label: "My profile" }] : []),
-    ...(me?.account.role === "staff" ? [{ href: "/staff", label: "Staff" }] : []),
-  ];
+  const links = mainLinks(me);
 
   return (
     <header className="relative border-b border-rule bg-background">
@@ -36,7 +31,7 @@ export async function SiteHeader() {
         >
           JNNCE Legacy
         </Link>
-        {/* The live metadata yields first when the header gets crowded (signed in; staff has a fifth link). */}
+        {/* The live metadata yields first when the header gets crowded (signed in; staff and proctors get extra links). */}
         <LiveMeta className={cn("hidden shrink-0", links.length > 4 ? "2xl:block" : "xl:block")} />
 
         <div className="ml-auto flex min-w-0 items-center gap-1">

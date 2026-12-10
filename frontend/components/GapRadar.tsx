@@ -18,6 +18,29 @@ import {
 
 const ALREADY = "Already in your roadmap.";
 
+const markText = "inline-flex min-h-11 items-center gap-2 text-sm font-medium";
+
+/** The proctor's marks: what the student has, and what they've planned. */
+function ReadOnlyMark({ item }: { item: GapItem }) {
+  if (item.has) {
+    return (
+      <span className={`${markText} text-ink`}>
+        <CheckMark className="size-4 shrink-0 text-chart-3" />
+        Has this
+      </span>
+    );
+  }
+  if (item.in_roadmap) {
+    return (
+      <span className={`${markText} text-ink-muted`}>
+        <CheckMark />
+        In their roadmap
+      </span>
+    );
+  }
+  return null;
+}
+
 /** Rows shown per list before "Show all". */
 const PER_LIST = 5;
 
@@ -38,7 +61,8 @@ export function gapSentence(item: Pick<GapItem, "share" | "name">, role: string)
  * The target role's page rows, grouped as on the role page. Rows the student
  * has carry a tick; the rest can go into the roadmap. `roadmapIds` (entity ids
  * already in the roadmap) overrides the rows' own in_roadmap when the parent
- * keeps the roadmap.
+ * keeps the roadmap. `readOnly` is the proctor's view: the same rows, marked
+ * "Has this" / "In their roadmap", with nothing to press.
  */
 export function GapRadar({
   radar,
@@ -46,8 +70,10 @@ export function GapRadar({
   roadmapIds,
   onAdded,
   onRoadmapRefreshed,
+  readOnly = false,
 }: {
   radar: GapRadarResult;
+  readOnly?: boolean;
   pending?: boolean;
   roadmapIds?: ReadonlyArray<number | null>;
   onAdded?: (step: RoadmapStep) => void;
@@ -124,7 +150,9 @@ export function GapRadar({
                       </div>
                     </div>
                     <div className="shrink-0">
-                      {i.has ? (
+                      {readOnly ? (
+                        <ReadOnlyMark item={i} />
+                      ) : i.has ? (
                         <span className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-ink">
                           <CheckMark className="size-4 shrink-0 text-chart-3" />
                           You have this
