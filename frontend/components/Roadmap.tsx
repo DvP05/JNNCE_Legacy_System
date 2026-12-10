@@ -119,6 +119,9 @@ export function Roadmap({
   const [armed, setArmed] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
+  // Steps whose delete is queued or in flight: their other controls stop.
+  const [deleting, setDeleting] = useState<ReadonlySet<number>>(new Set());
+  const deletingRef = useRef<ReadonlySet<number>>(deleting);
 
   // Changes run one at a time, in the order they were asked for, against the
   // newest steps. Nothing is disabled while one runs: blurring a note starts a
@@ -136,9 +139,11 @@ export function Roadmap({
   const noteOf = (s: RoadmapStep) => notes[s.id] ?? s.note ?? "";
 
   function run(fn: () => Promise<void>, fallback: string): Promise<void> {
+    // Cleared when the user acts, not when a queued job starts, so an earlier
+    // job's error stays up until the next action.
+    setError(null);
+    setSaved("");
     const start = async () => {
-      setError(null);
-      setSaved("");
       try {
         await fn();
       } catch (e) {
@@ -156,13 +161,24 @@ export function Roadmap({
 
   const replace = (next: RoadmapStep) => current.current.map((s) => (s.id === next.id ? next : s));
 
+  const gone = (id: number) => deletingRef.current.has(id);
+  const markDeleting = (id: number, on: boolean) => {
+    const next = new Set(deletingRef.current);
+    if (on) next.add(id);
+    else next.delete(id);
+    deletingRef.current = next;
+    setDeleting(next);
+  };
+
   function onStatus(step: RoadmapStep, status: StepStatus) {
+    if (gone(step.id)) return;
     run(async () => {
       commit(replace(await updateRoadmapStep(step.id, { status })));
     }, "Couldn't change the status — try again.");
   }
 
   function onMove(step: RoadmapStep, direction: "up" | "down") {
+    if (gone(step.id)) return;
     run(async () => {
       commit(await moveRoadmapStep(step.id, direction));
       // Reordering moves the row's DOM nodes, which drops focus: put it back on
@@ -179,10 +195,13 @@ export function Roadmap({
 
   function onNoteBlur(step: RoadmapStep) {
     const value = noteOf(step).trim();
-    if (value === (step.note ?? "")) return;
+    if (gone(step.id) || value === (step.note ?? "")) return;
     run(async () => {
       commit(replace(await updateRoadmapStep(step.id, { note: value || null })));
+      // Drop the draft only if nothing was typed since this save began; a newer
+      // draft stays in the field and is saved on its own blur.
       setNotes((n) => {
+        if (n[step.id] === undefined || n[step.id].trim() !== value) return n;
         const rest = { ...n };
         delete rest[step.id];
         return rest;
@@ -193,8 +212,15 @@ export function Roadmap({
 
   function onDelete(step: RoadmapStep) {
     setArmed(null);
+    if (gone(step.id)) return;
+    markDeleting(step.id, true);
     run(async () => {
-      await deleteRoadmapStep(step.id);
+      try {
+        await deleteRoadmapStep(step.id);
+      } catch (e) {
+        markDeleting(step.id, false);
+        throw e;
+      }
       commit(current.current.filter((s) => s.id !== step.id));
     }, "Couldn't delete this step — try again.");
   }
@@ -231,13 +257,13 @@ export function Roadmap({
                   </h4>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusControl step={s} disabled={pending} onChange={(v) => onStatus(s, v)} />
+                  <StatusControl step={s} disabled={pending || deleting.has(s.id)} onChange={(v) => onStatus(s, v)} />
                   <div className="flex items-center gap-2 sm:ml-auto">
                     <button
                       type="button"
                       className={iconButton}
                       id={`move-${s.id}-up`}
-                      disabled={pending || i === 0}
+                      disabled={pending || deleting.has(s.id) || i === 0}
                       onClick={() => onMove(s, "up")}
                       aria-label={`Move ${s.title} up`}
                       title="Move up"
@@ -248,7 +274,7 @@ export function Roadmap({
                       type="button"
                       className={iconButton}
                       id={`move-${s.id}-down`}
-                      disabled={pending || i === steps.length - 1}
+                      disabled={pending || deleting.has(s.id) || i === steps.length - 1}
                       onClick={() => onMove(s, "down")}
                       aria-label={`Move ${s.title} down`}
                       title="Move down"
@@ -258,7 +284,7 @@ export function Roadmap({
                     <InlineConfirm
                       subject={s.title}
                       armed={armed === s.id}
-                      disabled={pending}
+                      disabled={pending || deleting.has(s.id)}
                       onArm={() => setArmed(s.id)}
                       onCancel={() => setArmed(null)}
                       onConfirm={() => onDelete(s)}

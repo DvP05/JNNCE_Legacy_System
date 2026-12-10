@@ -132,12 +132,13 @@ describe("Roadmap", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
-  it("keeps the click that blurred an edited note (status, move, delete all land)", async () => {
+  it("keeps the click that blurred an edited note: status, move and a confirmed delete all land", async () => {
     let finishNote!: (v: RoadmapStep) => void;
     vi.mocked(updateRoadmapStep)
       .mockImplementationOnce(() => new Promise((r) => (finishNote = r)))
       .mockResolvedValueOnce({ ...A, note: "Week 3", status: "doing" });
     vi.mocked(moveRoadmapStep).mockResolvedValue([{ ...B, position: 0 }, { ...A, note: "Week 3", status: "doing", position: 1 }]);
+    vi.mocked(deleteRoadmapStep).mockResolvedValue(undefined);
     render(<Harness initial={[A, B]} />);
     const row = rowOf("Learn SQL");
     const note = within(row).getByRole("textbox", { name: "Note for Learn SQL" });
@@ -145,20 +146,60 @@ describe("Roadmap", () => {
     fireEvent.blur(note); // the save is now in flight
     const doing = within(row).getByRole("radio", { name: "Doing" });
     const down = within(row).getByRole("button", { name: "Move Learn SQL down" });
-    const del = within(row).getByRole("button", { name: "Delete Learn SQL" });
     expect(doing).toBeEnabled();
     expect(down).toBeEnabled();
-    expect(del).toBeEnabled();
     fireEvent.click(doing);
     fireEvent.click(down);
-    fireEvent.click(del);
-    expect(screen.getByRole("button", { name: "Confirm delete Learn SQL" })).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "Delete Learn SQL" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete Learn SQL" }));
+    // Queued behind the delete: this step's other controls stop.
+    expect(within(row).getByRole("radio", { name: "Planned" })).toBeDisabled();
     finishNote({ ...A, note: "Week 3" });
-    await vi.waitFor(() => expect(moveRoadmapStep).toHaveBeenCalledWith(1, "down"));
+    await vi.waitFor(() => expect(screen.queryByText("Learn SQL", { selector: "h4" })).toBeNull());
     expect(vi.mocked(updateRoadmapStep).mock.calls).toEqual([
       [1, { note: "Week 3" }],
       [1, { status: "doing" }],
     ]);
+    expect(moveRoadmapStep).toHaveBeenCalledWith(1, "down");
+    expect(deleteRoadmapStep).toHaveBeenCalledWith(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps text typed while a note save is in flight, and saves it on the next blur", async () => {
+    let finishNote!: (v: RoadmapStep) => void;
+    vi.mocked(updateRoadmapStep)
+      .mockImplementationOnce(() => new Promise((r) => (finishNote = r)))
+      .mockResolvedValueOnce({ ...A, note: "Week 3, then 4" });
+    render(<Harness initial={[A]} />);
+    const note = () => within(rowOf("Learn SQL")).getByRole("textbox", { name: "Note for Learn SQL" });
+    fireEvent.change(note(), { target: { value: "Week 3" } });
+    fireEvent.blur(note());
+    fireEvent.change(note(), { target: { value: "Week 3, then 4" } });
+    finishNote({ ...A, note: "Week 3" });
+    await vi.waitFor(() => expect(screen.getByText("Note saved for Learn SQL.")).toBeInTheDocument());
+    expect(note()).toHaveValue("Week 3, then 4");
+    fireEvent.blur(note());
+    await vi.waitFor(() => expect(updateRoadmapStep).toHaveBeenLastCalledWith(1, { note: "Week 3, then 4" }));
+    await vi.waitFor(() => expect(note()).toHaveValue("Week 3, then 4"));
+  });
+
+  it("keeps an earlier job's error when a queued job then succeeds", async () => {
+    let failFirst!: (e: unknown) => void;
+    vi.mocked(updateRoadmapStep).mockImplementationOnce(() => new Promise((_, rej) => (failFirst = rej)));
+    vi.mocked(moveRoadmapStep).mockResolvedValue([{ ...B, position: 0 }, { ...A, position: 1 }]);
+    render(<Harness initial={[A, B]} />);
+    fireEvent.click(within(rowOf("Learn SQL")).getByRole("radio", { name: "Doing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move Learn SQL down" }));
+    failFirst(new ApiError(500, "Server hiccup."));
+    await vi.waitFor(() => expect(moveRoadmapStep).toHaveBeenCalled());
+    await vi.waitFor(() =>
+      expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual([
+        "Build a portfolio site",
+        "Learn SQL",
+      ]),
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Server hiccup.");
   });
 
   it("disables only the down button on the last step", () => {
