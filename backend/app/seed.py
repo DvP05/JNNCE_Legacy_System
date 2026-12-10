@@ -3,17 +3,22 @@
 ``seed_demo`` only flushes; the CLI (``python -m app.seed``) owns the commit.
 """
 
+import argparse
 import random
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.entities import resolve_entity
+from app.config import settings
 from app.models import (
-    Branch, Channel, CompanySegment as Seg, Consent, Entity, EntityKind as K, Event,
-    EventKind, EventSkill, Person, PersonOrigin, Verification, Visibility,
+    Account, Branch, Channel, CompanySegment as Seg, Consent, ConsentPurpose, Entity,
+    EntityKind as K, Event, EventKind, EventSkill, Person, PersonOrigin, Proctor,
+    ProctorMentee, RoadmapStep, StepStatus, StudentTarget, StudentUsn, Verification,
+    Visibility,
 )
+from app.path.gap_radar import gap_radar, usable_target_roles
 
 FIRST = ["Aarav", "Ananya", "Rohan", "Priya", "Karthik", "Divya", "Suresh", "Meghana",
          "Vivek", "Shruti", "Arjun", "Kavya", "Manoj", "Pooja", "Harsha", "Nikhil",
@@ -198,14 +203,190 @@ def _purge_branch(session: Session, code: str) -> None:
     session.execute(delete(Person).where(Person.id.in_(ids)))
 
 
+PROCTORS = [("proctor1@example.com", "Dr. A. Rao"), ("proctor2@example.com", "Dr. B. Shetty"),
+            ("proctor3@example.com", "Prof. C. Nayak"), ("proctor4@example.com", "Prof. D. Kulkarni")]
+DEMO_STUDENTS = 32
+NOT_SHARING = {6, 12, 19, 25, 29, 32}  # student numbers who keep their path private
+RECENT_DISCUSSED = {1, 3, 5, 8, 10, 14, 17, 20, 24, 27}  # 10 mentees talked to lately
+STEP_KIND = {"courses": "course", "internships": "internship", "skills": "skill",
+             "project_domains": "project"}
+FALLBACK_ROLES = ["Software Engineer", "Data Analyst"]
+STEP_STATUSES = [StepStatus.done, StepStatus.doing, StepStatus.planned, StepStatus.done,
+                 StepStatus.planned, StepStatus.doing, StepStatus.planned, StepStatus.done]
+EXTRA_STEPS = ["Talk to a senior about {role}", "Update my resume", "Join a coding contest",
+               "Build a portfolio project", "Revise core CS subjects"]
+
+
+def _ensure_usable_roles(session: Session, branch: Branch) -> None:
+    """Make at least two roles non-suppressed with base-trusted (origin=seed) seniors."""
+    if len(usable_target_roles(session, branch.code)) >= 2:
+        return
+    for role in FALLBACK_ROLES:
+        _, pool, skills, domains = ROLES[role]
+        role_ent = resolve_entity(session, K.role, role)
+        have = session.scalar(
+            select(func.count(func.distinct(Event.person_id)))
+            .join(Person, Person.id == Event.person_id)
+            .where(Person.branch_id == branch.id, Event.kind == EventKind.job,
+                   Event.entity_id == role_ent.id)
+        ) or 0
+        for n in range(max(settings.k_min + 1 - have, 0)):
+            person = Person(branch_id=branch.id, display_name=f"{FIRST[n]} {LAST[n]}",
+                            batch_year=2024, origin=PersonOrigin.seed,
+                            visibility=Visibility.public_campus)
+            session.add(person)
+            session.flush()
+            company = resolve_entity(session, K.company, COMPANIES[role][0][0])
+            session.add(Event(person_id=person.id, kind=EventKind.job, entity_id=role_ent.id,
+                              title=role, org_entity_id=company.id, channel=Channel.on_campus))
+            for c in pool[:2]:
+                session.add(Event(person_id=person.id, kind=EventKind.course,
+                                  entity_id=resolve_entity(session, K.course, c).id, semester=5))
+            session.add(Event(person_id=person.id, kind=EventKind.internship, entity_id=company.id,
+                              org_entity_id=company.id, title=f"Internship at {COMPANIES[role][0][0]}"))
+            ev = Event(person_id=person.id, kind=EventKind.project,
+                       entity_id=resolve_entity(session, K.project_domain, domains[0]).id,
+                       title=f"{domains[0]} project")
+            session.add(ev)
+            session.flush()
+            for sk in skills[:3]:
+                session.add(EventSkill(event_id=ev.id, entity_id=resolve_entity(session, K.skill, sk).id))
+        session.flush()
+
+
+def _grant_once(session: Session, account: Account, person: Person, purpose: ConsentPurpose) -> None:
+    from app.profile.service import _grant
+
+    active = session.scalar(
+        select(Consent.id).where(Consent.person_id == person.id, Consent.purpose == purpose,
+                                 Consent.withdrawn_at.is_(None))
+    )
+    if active is None:
+        _grant(session, account, person, purpose)
+
+
+def seed_proctor_demo(session: Session, branch_code: str = "CSE") -> dict:
+    """Fixed, idempotent proctor-loop demo: 4 proctors, 32 students with accounts, 8 mentees each.
+
+    Only flushes; the caller commits.
+    """
+    branch = session.scalar(select(Branch).where(Branch.code == branch_code))
+    if branch is None:
+        branch = Branch(code=branch_code, name="Computer Science and Engineering")
+        session.add(branch)
+        session.flush()
+    _ensure_usable_roles(session, branch)
+    roles = usable_target_roles(session, branch_code)
+    now = datetime.now(UTC)
+    year = now.year
+
+    proctors = []
+    for email, name in PROCTORS:
+        pr = session.scalar(select(Proctor).where(Proctor.branch_id == branch.id, Proctor.email == email))
+        if pr is None:
+            pr = Proctor(branch_id=branch.id, email=email, name=name)
+            session.add(pr)
+            session.flush()
+        proctors.append(pr)
+
+    sharing = 0
+    for n in range(1, DEMO_STUDENTS + 1):
+        email = f"student{n:02d}@example.com"
+        batch = year + (n - 1) % 4
+        name = f"{FIRST[(n * 5) % len(FIRST)]} {LAST[(n * 7) % len(LAST)]}"
+        public = n % 3 != 0
+        visibility = Visibility.public_campus if public else Visibility.aggregate_only
+        usn = f"4JN{(batch - 4) % 100:02d}CS{100 + n:03d}"
+
+        account = session.scalar(select(Account).where(func.lower(Account.email) == email))
+        if account is None:
+            account = Account(email=email)
+            session.add(account)
+            session.flush()
+        person = session.get(Person, account.person_id) if account.person_id else None
+        if person is None:
+            person = Person(branch_id=branch.id, display_name=name, batch_year=batch,
+                            visibility=visibility, claimed=True, origin=PersonOrigin.self_service)
+            session.add(person)
+            session.flush()
+            account.person_id = person.id
+        account.adult_attested_at = account.adult_attested_at or now
+        _grant_once(session, account, person, ConsentPurpose.profile_storage)
+        if person.visibility == Visibility.public_campus:
+            _grant_once(session, account, person, ConsentPurpose.public_campus_listing)
+        shares = n not in NOT_SHARING
+        sharing += shares
+        if shares:
+            _grant_once(session, account, person, ConsentPurpose.proctor_sharing)
+
+        if session.get(StudentUsn, person.id) is None:
+            session.add(StudentUsn(person_id=person.id, branch_id=branch.id, usn=usn))
+        mentee = session.scalar(select(ProctorMentee).where(ProctorMentee.branch_id == branch.id,
+                                                            ProctorMentee.usn == usn))
+        if mentee is None:
+            mentee = ProctorMentee(proctor_id=proctors[(n - 1) // 8].id, branch_id=branch.id, usn=usn,
+                                   mentee_name=name, mentee_batch_year=batch)
+            session.add(mentee)
+        if n in RECENT_DISCUSSED and mentee.last_discussed_at is None:
+            mentee.last_discussed_at = now - timedelta(days=2 + n % 25)
+
+        target = session.get(StudentTarget, person.id)
+        if target is None:
+            role = roles[n % len(roles)]
+            role_ent = session.scalar(select(Entity).where(Entity.kind == K.role, Entity.key == role.key))
+            session.add(StudentTarget(person_id=person.id, role_entity_id=role_ent.id))
+            session.flush()
+        has_steps = session.scalar(
+            select(func.count()).select_from(RoadmapStep).where(RoadmapStep.person_id == person.id))
+        if not has_steps:
+            gaps = gap_radar(session, person).gaps
+            total = 3 + n % 6
+            from_gaps = min(len(gaps), max(2, total - 2))
+            role_name = session.get(Entity, session.get(StudentTarget, person.id).role_entity_id).name
+            titles: list[tuple[str, int | None, str | None]] = [
+                (f"Get {g.name}"[:120] if g.list == "skills" else g.name[:120], g.entity_id,
+                 STEP_KIND[g.list]) for g in gaps[:from_gaps]]
+            for extra in EXTRA_STEPS:
+                if len(titles) >= total:
+                    break
+                titles.append((extra.format(role=role_name)[:120], None, None))
+            for pos, (title, eid, kind) in enumerate(titles):
+                status = STEP_STATUSES[(n + pos) % len(STEP_STATUSES)]
+                session.add(RoadmapStep(
+                    person_id=person.id, title=title, entity_id=eid, kind=kind, status=status,
+                    position=pos, note=None,
+                    updated_at=now - timedelta(days=(n + pos) % 20) if status == StepStatus.done else now))
+        session.flush()
+
+    session.flush()
+    return {"proctors": len(proctors), "students": DEMO_STUDENTS, "sharing": sharing,
+            "mentees": session.scalar(select(func.count()).select_from(ProctorMentee)
+                                      .where(ProctorMentee.branch_id == branch.id))}
+
+
 def main() -> None:
-    from app.config import settings
     from app.db import SessionLocal
+
+    parser = argparse.ArgumentParser(prog="app.seed")
+    parser.add_argument("--demo", action="store_true",
+                        help="add the proctor-loop demo data (additive, idempotent)")
+    args = parser.parse_args()
 
     if settings.env == "production":
         raise SystemExit("Refusing to seed demo data when ENV=production")
 
     with SessionLocal() as session:
+        if args.demo:
+            has_people = session.scalar(
+                select(func.count()).select_from(Person).join(Branch, Branch.id == Person.branch_id)
+                .where(Branch.code == "CSE")
+            )
+            if not has_people:
+                seed_demo(session)
+            counts = seed_proctor_demo(session)
+            session.commit()
+            print(f"Proctor demo ready: {counts}")
+            return
         _purge_branch(session, "CSE")
         seed_demo(session)
         session.commit()
