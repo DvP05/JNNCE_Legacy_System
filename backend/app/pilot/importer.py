@@ -70,7 +70,7 @@ _EVENT_ENTITY = {
 }
 
 MSG_REQUIRED = "Required."
-MSG_USN = "Not a valid VTU USN (e.g. 4JN19CS001)."
+MSG_USN = "Not a valid VTU USN (e.g. 4JN22CD001)."
 MSG_BATCH = "Batch year must be a year like 2022."
 MSG_OUTCOME = "Use job, higher_studies or other."
 MSG_JOB = "Company and role are needed for a job."

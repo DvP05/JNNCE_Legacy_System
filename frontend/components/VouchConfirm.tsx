@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { FormError } from "@/components/ui/FormError";
 import { ApiError, confirmVouch, errorMessage, previewVouch, type PersonPreview } from "@/lib/api";
+import { branchLabel } from "@/lib/branches";
 
 type State =
   | { kind: "loading" }
@@ -107,7 +108,7 @@ export function VouchConfirm({ token }: { token: string }) {
             <Eyebrow>Vouch link · one-time</Eyebrow>
             <h1
               className={title}
-            >{`Vouch for ${p.display_name}, ${p.branch_code} ${p.batch_year}?`}</h1>
+            >{`Vouch for ${p.display_name}, ${branchLabel(p.branch_code)} ${p.batch_year}?`}</h1>
             <p className="max-w-[55ch] text-ink-muted">
               Only vouch for someone you know studied in your branch.
             </p>

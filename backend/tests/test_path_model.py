@@ -49,12 +49,12 @@ def test_student_usn_prefers_person_contact(session):
     b = make_branch(session)
     p = make_person(session, b, "A", batch_year=2028)
     assert student_usn_for(session, p.id) is None
-    session.add(StudentUsn(person_id=p.id, branch_id=b.id, usn="4JN28CS002"))
+    session.add(StudentUsn(person_id=p.id, branch_id=b.id, usn="4JN28CD002"))
     session.flush()
-    assert student_usn_for(session, p.id) == "4JN28CS002"
-    session.add(PersonContact(person_id=p.id, branch_id=b.id, usn="4JN28CS001"))
+    assert student_usn_for(session, p.id) == "4JN28CD002"
+    session.add(PersonContact(person_id=p.id, branch_id=b.id, usn="4JN28CD001"))
     session.flush()
-    assert student_usn_for(session, p.id) == "4JN28CS001"
+    assert student_usn_for(session, p.id) == "4JN28CD001"
 
 
 def test_one_proctor_per_usn(session):
@@ -63,9 +63,9 @@ def test_one_proctor_per_usn(session):
     p2 = Proctor(branch_id=b.id, email="p2@example.com", name="P2")
     session.add_all([p1, p2])
     session.flush()
-    session.add(ProctorMentee(proctor_id=p1.id, branch_id=b.id, usn="4JN28CS001", mentee_name="M"))
+    session.add(ProctorMentee(proctor_id=p1.id, branch_id=b.id, usn="4JN28CD001", mentee_name="M"))
     session.flush()
-    session.add(ProctorMentee(proctor_id=p2.id, branch_id=b.id, usn="4JN28CS001", mentee_name="M"))
+    session.add(ProctorMentee(proctor_id=p2.id, branch_id=b.id, usn="4JN28CD001", mentee_name="M"))
     with pytest.raises(IntegrityError):
         session.flush()
 
@@ -83,9 +83,9 @@ def test_student_usn_unique_per_branch(session):
     b = make_branch(session)
     p1 = make_person(session, b, "A")
     p2 = make_person(session, b, "B")
-    session.add(StudentUsn(person_id=p1.id, branch_id=b.id, usn="4JN28CS001"))
+    session.add(StudentUsn(person_id=p1.id, branch_id=b.id, usn="4JN28CD001"))
     session.flush()
-    session.add(StudentUsn(person_id=p2.id, branch_id=b.id, usn="4JN28CS001"))
+    session.add(StudentUsn(person_id=p2.id, branch_id=b.id, usn="4JN28CD001"))
     with pytest.raises(IntegrityError):
         session.flush()
 
@@ -111,7 +111,7 @@ def test_student_rows_cascade_on_person_delete(session):
         [
             StudentTarget(person_id=p.id, role_entity_id=role.id),
             RoadmapStep(person_id=p.id, title="x", position=0),
-            StudentUsn(person_id=p.id, branch_id=b.id, usn="4JN28CS009"),
+            StudentUsn(person_id=p.id, branch_id=b.id, usn="4JN28CD009"),
             ProctorBlock(proctor_id=pr.id, person_id=p.id),
         ]
     )
@@ -131,7 +131,7 @@ def test_mentee_cascades_with_proctor(session):
     pr = Proctor(branch_id=b.id, email="p@example.com", name="P")
     session.add(pr)
     session.flush()
-    session.add(ProctorMentee(proctor_id=pr.id, branch_id=b.id, usn="4JN28CS001", mentee_name="M"))
+    session.add(ProctorMentee(proctor_id=pr.id, branch_id=b.id, usn="4JN28CD001", mentee_name="M"))
     session.commit()
     session.delete(session.get(Proctor, pr.id))
     session.commit()

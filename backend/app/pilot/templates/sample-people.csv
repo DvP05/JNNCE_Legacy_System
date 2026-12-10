@@ -1,13 +1,13 @@
 usn,name,email,batch_year,outcome,company,role,program,channel,segment,outcome_semester
-4JN19CS001,Asha Rao,asha.rao@example.com,2023,job,Infosys,Systems Engineer,,on_campus,service,8
-4JN19CS002,Ravi Kumar,ravi.kumar@example.com,2023,job,Zoho,Software Developer,,on_campus,product,8
-4JN19CS003,Meena Shetty,meena.shetty@example.com,2023,higher_studies,,,MS Computer Science,,,8
-4JN19CS004,Kiran Gowda,kiran.gowda@example.com,2023,job,Bosch,Embedded Engineer,,off_campus,core,8
-4JN19CS005,Divya Nayak,divya.nayak@example.com,2023,job,Razorpay,Backend Engineer,,referral,startup,8
-4JN19CS006,Arjun Bhat,arjun.bhat@example.com,2023,other,,,,,,
-4JN19CS007,Sneha Patil,sneha.patil@example.com,2023,job,Infosys,Systems Engineer,,on_campus,service,8
-4JN19CS008,Varun Hegde,varun.hegde@example.com,2023,higher_studies,,,MTech Data Science,,,8
-4JN19CS009,Pooja Naik,pooja.naik@example.com,2023,job,Wipro,Project Engineer,,on_campus,service,8
-4JN19CS010,Nikhil Joshi,nikhil.joshi@example.com,2023,job,Zoho,Software Developer,,ppo,product,8
-4JN19CS011,Lakshmi Murthy,lakshmi.murthy@example.com,2023,job,KPIT,Software Engineer,,off_campus,product,8
-4JN19CS012,Harsha Reddy,harsha.reddy@example.com,2023,,,,,,,
+4JN22CD001,Asha Rao,asha.rao@example.com,2023,job,Infosys,Systems Engineer,,on_campus,service,8
+4JN19CD002,Ravi Kumar,ravi.kumar@example.com,2023,job,Zoho,Software Developer,,on_campus,product,8
+4JN19CD003,Meena Shetty,meena.shetty@example.com,2023,higher_studies,,,MS Computer Science,,,8
+4JN19CD004,Kiran Gowda,kiran.gowda@example.com,2023,job,Bosch,Embedded Engineer,,off_campus,core,8
+4JN19CD005,Divya Nayak,divya.nayak@example.com,2023,job,Razorpay,Backend Engineer,,referral,startup,8
+4JN19CD006,Arjun Bhat,arjun.bhat@example.com,2023,other,,,,,,
+4JN19CD007,Sneha Patil,sneha.patil@example.com,2023,job,Infosys,Systems Engineer,,on_campus,service,8
+4JN19CD008,Varun Hegde,varun.hegde@example.com,2023,higher_studies,,,MTech Data Science,,,8
+4JN19CD009,Pooja Naik,pooja.naik@example.com,2023,job,Wipro,Project Engineer,,on_campus,service,8
+4JN19CD010,Nikhil Joshi,nikhil.joshi@example.com,2023,job,Zoho,Software Developer,,ppo,product,8
+4JN19CD011,Lakshmi Murthy,lakshmi.murthy@example.com,2023,job,KPIT,Software Engineer,,off_campus,product,8
+4JN19CD012,Harsha Reddy,harsha.reddy@example.com,2023,,,,,,,

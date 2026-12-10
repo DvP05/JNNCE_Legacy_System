@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { eraseProfile, scrollWidth, signIn } from "./helpers";
 
-// FRESH DATABASE ONLY. The proctor sheet's USN 4JN26CS001 is erased at the end of the run
+// FRESH DATABASE ONLY. The proctor sheet's USN 4JN26CD001 is erased at the end of the run
 // (that is part of the test), and an erased USN is skipped by every later import. So this spec
 // passes once per database. Before every run: drop and recreate the `legacy` database, then
 // `uv run python -m alembic upgrade head` and `uv run python -m app.seed` (in backend/).
@@ -14,7 +14,7 @@ const SAMPLE = path.resolve(__dirname, "../../backend/app/proctor/templates/samp
 
 const STAFF = "e2e-staff-proctor@example.com"; // in ADMIN_EMAILS (playwright.config.ts)
 const PROCTOR = { email: "e2e-proctor@example.com", name: "Dr Meera Rao" };
-const MENTEE = { sheetName: "Asha Kumar", usn: "4JN26CS001" };
+const MENTEE = { sheetName: "Asha Kumar", usn: "4JN26CD001" };
 
 async function expectNoSeriousViolations(page: Page, label: string) {
   const { violations } = await new AxeBuilder({ page }).analyze();
@@ -142,11 +142,11 @@ test("proctor loop: sheet, target, roadmap, share, discuss, stop sharing", async
     // (7) A staff account that is also a proctor has six header links; at 1280px they fit.
     const sheet =
       "proctor_email,proctor_name,mentee_usn,mentee_name,mentee_batch_year\n" +
-      `${PROCTOR.email},${PROCTOR.name},4JN26CS001,Asha Kumar,2026\n` +
-      `${PROCTOR.email},${PROCTOR.name},4JN26CS002,Bala Gowda,2026\n` +
-      "e2e-proctor2@example.com,Prof Anil Iyer,4JN26CS003,Chitra Shetty,2026\n" +
-      "e2e-proctor2@example.com,Prof Anil Iyer,4JN26CS004,Dev Patil,2026\n" +
-      `${STAFF},Dr Staff Proctor,4JN26CS005,Esha Hegde,2026\n`;
+      `${PROCTOR.email},${PROCTOR.name},4JN26CD001,Asha Kumar,2026\n` +
+      `${PROCTOR.email},${PROCTOR.name},4JN26CD002,Bala Gowda,2026\n` +
+      "e2e-proctor2@example.com,Prof Anil Iyer,4JN26CD003,Chitra Shetty,2026\n" +
+      "e2e-proctor2@example.com,Prof Anil Iyer,4JN26CD004,Dev Patil,2026\n" +
+      `${STAFF},Dr Staff Proctor,4JN26CD005,Esha Hegde,2026\n`;
     await staff.goto("/staff");
     await expect(staff.getByRole("heading", { name: "Staff console" })).toBeVisible();
     await chooseSheet(proctors, {

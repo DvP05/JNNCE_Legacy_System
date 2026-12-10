@@ -1,6 +1,6 @@
 # Pilot runbook for department staff
 
-This is for the people in the CSE department who load graduates into JNNCE Legacy, invite them and approve their claims. You need a staff account (your email is listed by the IT team in `ADMIN_EMAILS`; see [deploy/README.md](../deploy/README.md)). Sign in at the site, then open **Staff** in the header.
+This is for the people in the CSE (Data Science) department who load graduates into JNNCE Legacy, invite them and approve their claims. You need a staff account (your email is listed by the IT team in `ADMIN_EMAILS`; see [deploy/README.md](../deploy/README.md)). Sign in at the site, then open **Staff** in the header.
 
 The staff page has numbered sections: 00 Pilot, 04 Import, 05 Invites, 06 Claims awaiting approval.
 
@@ -14,7 +14,7 @@ You fill two sheets: **People** (one row per graduate) and **Events** (one row p
 
 | Column | Needed? | What to write |
 | --- | --- | --- |
-| `usn` | Yes | VTU USN, for example `4JN19CS001`. Spaces and lower case are fixed for you. |
+| `usn` | Yes | VTU USN, for example `4JN22CD001`. Spaces and lower case are fixed for you. |
 | `name` | Yes | The name as the graduate would write it. |
 | `email` | No | Personal email, if you have one. Without it the person can only be invited by a WhatsApp link. |
 | `batch_year` | Yes | Graduation year, for example `2023`. |

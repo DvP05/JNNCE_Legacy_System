@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ApiError, type SearchHit } from "@/lib/api";
 import { MIN_QUERY } from "@/lib/search";
 import { searchEntities } from "@/lib/session";
+import { PILOT_BRANCH } from "@/lib/branches";
 
 export const metadata: Metadata = { title: "Search · JNNCE Legacy" };
 
@@ -29,7 +30,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   return (
     <Page className="space-y-12">
       <PageHeader
-        eyebrow={hits ? `Search · CSE · ${hits.length} found` : "Search · CSE"}
+        eyebrow={hits ? `Search · ${PILOT_BRANCH.short} · ${hits.length} found` : `Search · ${PILOT_BRANCH.short}`}
         title={hits ? `Results for “${q}”` : "Search the archive"}
         description="Roles, courses, skills, companies and project areas that seniors share. A role opens its page; anything else opens its place in the Constellation."
       />

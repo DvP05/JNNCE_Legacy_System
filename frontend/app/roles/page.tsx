@@ -5,18 +5,19 @@ import { Page } from "@/components/ui/Page";
 import { PageHeader } from "@/components/ui/PageHeader";
 import type { RiverResult } from "@/lib/api";
 import { getRiver, getRoles } from "@/lib/session";
+import { PILOT_BRANCH } from "@/lib/branches";
 
 export default async function RolesPage() {
   // The River is supplementary: if it fails, the roles list still renders.
-  const riverPromise = getRiver("CSE").catch((): RiverResult | null => null);
-  const roles = await getRoles("CSE");
+  const riverPromise = getRiver(PILOT_BRANCH.code).catch((): RiverResult | null => null);
+  const roles = await getRoles(PILOT_BRANCH.code);
   const river = await riverPromise;
   return (
     <Page>
       <PageHeader
-        eyebrow="The roles · CSE"
+        eyebrow={`The roles · ${PILOT_BRANCH.short}`}
         title="Where did seniors end up?"
-        description="Pick a role to see how seniors got there (CSE)."
+        description={`Pick a role to see how seniors got there (${PILOT_BRANCH.short}).`}
       />
 
       <div className="mt-12">

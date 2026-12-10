@@ -18,6 +18,7 @@ import { SuppressedNotice } from "@/components/SuppressedNotice";
 import { Button } from "@/components/ui/Button";
 import type { RiverNode, RiverResult } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { branchLabel } from "@/lib/branches";
 
 // Stage colours from the chart palette (/.ux-profile.md): the path orange starts
 // the river, teal for internships, maroon for outcomes (maroon = roles in charts).
@@ -368,7 +369,7 @@ export function River({ data, roleName }: { data: RiverResult; roleName?: string
               width={geo.w}
               height={geo.h}
               role="group"
-              aria-label={`River of paths, ${data.branch_code}: project area, then first internship, then first outcome`}
+              aria-label={`River of paths, ${branchLabel(data.branch_code)}: project area, then first internship, then first outcome`}
               className="block max-w-none"
             >
               <g fill="none" aria-hidden="true">

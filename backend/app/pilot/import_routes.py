@@ -5,6 +5,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.branch import PILOT_BRANCH_CODE, PILOT_BRANCH_SHORT
 from app.auth.deps import current_staff
 from app.db import get_session
 from app.models import Account, ImportBatch
@@ -12,7 +13,7 @@ from app.pilot import importer
 
 router = APIRouter(prefix="/api/staff/import")
 
-PILOT_BRANCH = "CSE"
+PILOT_BRANCH = PILOT_BRANCH_CODE
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 TEMPLATES = {
     "legacy-import-template.xlsx": (
@@ -28,7 +29,7 @@ TEMPLATES = {
 def _branch_missing() -> HTTPException:
     return HTTPException(
         status_code=409,
-        detail=f"The {PILOT_BRANCH} branch is not set up on this server. Ask the administrator.",
+        detail=f"The {PILOT_BRANCH_SHORT} branch is not set up on this server. Ask the administrator.",
     )
 
 

@@ -18,6 +18,7 @@ import {
   type ClaimPreview,
   type Visibility,
 } from "@/lib/api";
+import { branchLabel } from "@/lib/branches";
 
 type State =
   | { kind: "loading" }
@@ -169,7 +170,7 @@ export function ClaimForm({ token }: { token: string }) {
           {rec.display_name}
         </p>
         <p className="mt-1 text-sm text-ink-muted">
-          {`${rec.branch_code} · batch of ${rec.batch_year} · ${rec.events} timeline ${
+          {`${branchLabel(rec.branch_code)} · batch of ${rec.batch_year} · ${rec.events} timeline ${
             rec.events === 1 ? "entry" : "entries"
           }`}
         </p>
@@ -179,7 +180,7 @@ export function ClaimForm({ token }: { token: string }) {
           <Field
             id="usn"
             label="Your USN"
-            hint="As on your VTU marks card, e.g. 4JN19CS001"
+            hint="As on your VTU marks card, e.g. 4JN22CD001"
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}

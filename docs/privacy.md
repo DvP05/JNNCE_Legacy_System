@@ -69,7 +69,7 @@ Pre-loaded (seed/import) profiles exist before their owner signs up. Staff (and 
 
 ## Department-supplied data (pilot)
 
-The department can load its own graduates' records (CSE only in the pilot) so that students see real paths without waiting for each graduate to sign up. This is the purpose; nothing else is done with the data.
+The department can load its own graduates' records (CSE (Data Science) only in the pilot) so that students see real paths without waiting for each graduate to sign up. This is the purpose; nothing else is done with the data.
 
 - **USN and email are staff-only.** They are kept in a separate table, shown only to staff, and never appear in any public or member response (including claim previews, `/api/me` and search). They are deleted when the person is erased.
 - **Imported people are aggregate-only.** They count only in anonymous totals and are never named, until they claim the record and choose to show their name (`public_campus`). Their events are marked staff-verified.

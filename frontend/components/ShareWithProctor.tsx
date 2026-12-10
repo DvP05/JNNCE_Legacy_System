@@ -142,7 +142,7 @@ export function ShareWithProctor({
             <Field
               id="share-usn"
               label="Your USN"
-              hint="As on your VTU marks card, e.g. 4JN19CS001"
+              hint="As on your VTU marks card, e.g. 4JN22CD001"
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}

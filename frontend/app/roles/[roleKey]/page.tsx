@@ -20,6 +20,7 @@ import {
   type RoleSummary,
 } from "@/lib/api";
 import { getMe, getPathway, getRiver, getRoles, serverFetch } from "@/lib/session";
+import { PILOT_BRANCH } from "@/lib/branches";
 
 const sectionTitle =
   "break-words font-display text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-ink sm:text-4xl";
@@ -36,14 +37,14 @@ export default async function RolePathwayPage({
   const verifiedOnly = verified === "1";
 
   // The roles list only supplies the file number; the page still works without it.
-  const rolesPromise = getRoles("CSE").catch((): RoleSummary[] => []);
+  const rolesPromise = getRoles(PILOT_BRANCH.code).catch((): RoleSummary[] => []);
   // Same for the branch River (this role highlighted); it is omitted if it fails.
-  const riverPromise = getRiver("CSE", roleKey).catch((): RiverResult | null => null);
+  const riverPromise = getRiver(PILOT_BRANCH.code, roleKey).catch((): RiverResult | null => null);
   // "Set as my target" is for signed-in current students; any failure just hides it.
   const mePromise = getMe().catch((): Me | null => null);
   let data: PathwayResult;
   try {
-    data = await getPathway("CSE", roleKey, verifiedOnly);
+    data = await getPathway(PILOT_BRANCH.code, roleKey, verifiedOnly);
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
@@ -180,7 +181,7 @@ export default async function RolePathwayPage({
           <div className="min-w-0 space-y-4">
             <h2 className={sectionTitle}>Where this path sits in the river</h2>
             <p className="max-w-[60ch] text-ink-muted">
-              {"How CSE seniors' paths flowed from first project to first outcome."}
+              {`How ${PILOT_BRANCH.short} seniors' paths flowed from first project to first outcome.`}
               {river.nodes.some((x) => x.role_key === roleKey) && ` Flows into ${data.role_name} are marked.`}
             </p>
           </div>

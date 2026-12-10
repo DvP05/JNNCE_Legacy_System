@@ -26,7 +26,7 @@ PRE = "/api/staff/proctor-import/preview"
 COM = "/api/staff/proctor-import/commit"
 
 
-def row(email="rao@example.com", pname="Dr Rao", usn="4JN26CS001", mname="Asha", year=YEAR + 1):
+def row(email="rao@example.com", pname="Dr Rao", usn="4JN26CD001", mname="Asha", year=YEAR + 1):
     return [email, pname, usn, mname, str(year)]
 
 
@@ -51,8 +51,8 @@ def xlsx_files(rows):
 
 GOOD = [
     row(),
-    row(usn="4JN26CS002", mname="Bala"),
-    row(email="iyer@example.com", pname="Dr Iyer", usn="4JN26CS003", mname="Chitra"),
+    row(usn="4JN26CD002", mname="Bala"),
+    row(email="iyer@example.com", pname="Dr Iyer", usn="4JN26CD003", mname="Chitra"),
 ]
 
 
@@ -83,20 +83,20 @@ def test_preview_counts_and_writes_nothing(staff_client, session):
 
 def test_error_messages_exact(staff_client):
     rows = [
-        ["", "Dr X", "4JN26CS001", "A", "2027"],                       # row 2
-        ["bad", "Dr X", "4JN26CS002", "A", "2027"],                    # row 3
+        ["", "Dr X", "4JN26CD001", "A", "2027"],                       # row 2
+        ["bad", "Dr X", "4JN26CD002", "A", "2027"],                    # row 3
         ["x@example.com", "Dr X", "NOPE", "A", "2027"],                # row 4
-        ["x@example.com", "Dr X", "4JN26CS005", "A", "2027"],          # row 5 ok
-        ["y@example.com", "Dr Y", "4jn26cs005", "B", "2027"],          # row 6 dup
-        ["x@example.com", "Dr X", "4JN26CS006", "A", "1999"],          # row 7
-        ["x@example.com", "Dr X", "4JN26CS007", "A", "soon"],          # row 8
-        ["x@example.com", "", "4JN26CS008", "", "2027"],               # row 9 x2
+        ["x@example.com", "Dr X", "4JN26CD005", "A", "2027"],          # row 5 ok
+        ["y@example.com", "Dr Y", "4jn26cd005", "B", "2027"],          # row 6 dup
+        ["x@example.com", "Dr X", "4JN26CD006", "A", "1999"],          # row 7
+        ["x@example.com", "Dr X", "4JN26CD007", "A", "soon"],          # row 8
+        ["x@example.com", "", "4JN26CD008", "", "2027"],               # row 9 x2
     ]
     out = preview(staff_client, csv_files(rows))
     assert msgs(out) == [
         (2, "proctor_email", "Required."),
         (3, "proctor_email", "Not a valid email."),
-        (4, "mentee_usn", "Not a valid VTU USN (e.g. 4JN19CS001)."),
+        (4, "mentee_usn", "Not a valid VTU USN (e.g. 4JN22CD001)."),
         (6, "mentee_usn", "This student is listed twice (first on row 5)."),
         (7, "mentee_batch_year", "Batch year must be a year like 2027."),
         (8, "mentee_batch_year", "Batch year must be a year like 2027."),
@@ -121,7 +121,7 @@ def test_commit_writes_normalized_and_durable(staff_client):
         p = s.query(Proctor).one()
         assert p.email == "rao@example.com"
         m = s.query(ProctorMentee).one()
-        assert (m.usn, m.mentee_name, m.mentee_batch_year) == ("4JN26CS001", "Asha", YEAR + 1)
+        assert (m.usn, m.mentee_name, m.mentee_batch_year) == ("4JN26CD001", "Asha", YEAR + 1)
         assert s.query(ImportBatch).count() == 1
 
 
@@ -130,8 +130,8 @@ def test_reimport_replaces_keeps_discussed_and_blocks(staff_client, session):
     rao = session.query(Proctor).filter_by(email="rao@example.com").one()
     iyer = session.query(Proctor).filter_by(email="iyer@example.com").one()
     when = datetime.now(UTC) - timedelta(days=3)
-    session.query(ProctorMentee).filter_by(usn="4JN26CS001").one().last_discussed_at = when
-    session.query(ProctorMentee).filter_by(usn="4JN26CS003").one().last_discussed_at = when
+    session.query(ProctorMentee).filter_by(usn="4JN26CD001").one().last_discussed_at = when
+    session.query(ProctorMentee).filter_by(usn="4JN26CD003").one().last_discussed_at = when
     stu = make_person(session, _branch(session), "Blk", batch_year=YEAR + 1)
     session.add_all([ProctorBlock(proctor_id=rao.id, person_id=stu.id),
                      ProctorBlock(proctor_id=iyer.id, person_id=stu.id)])
@@ -139,18 +139,18 @@ def test_reimport_replaces_keeps_discussed_and_blocks(staff_client, session):
     rao_id = rao.id
 
     # Iyer dropped; Rao keeps 001, loses 002, gains 004; 003 moves to Rao.
-    new = [row(), row(usn="4JN26CS004", mname="Dev"),
-           row(usn="4JN26CS003", mname="Chitra")]
+    new = [row(), row(usn="4JN26CD004", mname="Dev"),
+           row(usn="4JN26CD003", mname="Chitra")]
     out = commit(staff_client, csv_files(new))
     assert out["proctors"] == 1 and out["mentees"] == 3
     with Session(test_engine) as s:
         assert [p.email for p in s.query(Proctor)] == ["rao@example.com"]
         assert s.query(Proctor).one().id == rao_id
         m = {x.usn: x for x in s.query(ProctorMentee)}
-        assert set(m) == {"4JN26CS001", "4JN26CS003", "4JN26CS004"}
-        assert m["4JN26CS001"].last_discussed_at is not None
-        assert m["4JN26CS003"].last_discussed_at is None  # different proctor now
-        assert m["4JN26CS004"].last_discussed_at is None
+        assert set(m) == {"4JN26CD001", "4JN26CD003", "4JN26CD004"}
+        assert m["4JN26CD001"].last_discussed_at is not None
+        assert m["4JN26CD003"].last_discussed_at is None  # different proctor now
+        assert m["4JN26CD004"].last_discussed_at is None
         blocks = s.query(ProctorBlock).all()
         assert [(b.proctor_id, b.person_id) for b in blocks] == [(rao_id, stu.id)]
 
@@ -162,7 +162,7 @@ def _branch(session):
 
 
 def test_erased_usn_skipped(staff_client, session):
-    session.add(ErasedUsn(usn_hmac=usn_hmac("4JN26CS002")))
+    session.add(ErasedUsn(usn_hmac=usn_hmac("4JN26CD002")))
     session.commit()
     f = csv_files(GOOD)
     out = preview(staff_client, f)
@@ -170,10 +170,10 @@ def test_erased_usn_skipped(staff_client, session):
     out = commit(staff_client, csv_files(GOOD))
     assert out["skipped_erased"] == 1
     with Session(test_engine) as s:
-        assert {m.usn for m in s.query(ProctorMentee)} == {"4JN26CS001", "4JN26CS003"}
+        assert {m.usn for m in s.query(ProctorMentee)} == {"4JN26CD001", "4JN26CD003"}
 
 
-def _sharing_student(session, usn="4JN26CS001", email="s1@example.com"):
+def _sharing_student(session, usn="4JN26CD001", email="s1@example.com"):
     b = _branch(session)
     p = make_person(session, b, "Stu", batch_year=YEAR + 1)
     session.add(PersonContact(person_id=p.id, branch_id=b.id, usn=usn, email=email))
@@ -185,7 +185,7 @@ def _sharing_student(session, usn="4JN26CS001", email="s1@example.com"):
 def test_matched_students_counts_sharing_only(staff_client, session):
     p, c = _sharing_student(session)
     q = make_person(session, _branch(session), "Quiet", batch_year=YEAR + 1)
-    session.add(PersonContact(person_id=q.id, branch_id=q.branch_id, usn="4JN26CS002",
+    session.add(PersonContact(person_id=q.id, branch_id=q.branch_id, usn="4JN26CD002",
                               email="q@example.com"))
     session.commit()
     attach_account(session, q, "q@example.com")
@@ -255,8 +255,8 @@ def test_new_stats(staff_client, session):
     commit(staff_client, csv_files(GOOD))
     now = datetime.now(UTC)
     ms = {m.usn: m for m in session.query(ProctorMentee)}
-    ms["4JN26CS001"].last_discussed_at = now - timedelta(days=2)
-    ms["4JN26CS002"].last_discussed_at = now - timedelta(days=40)
+    ms["4JN26CD001"].last_discussed_at = now - timedelta(days=2)
+    ms["4JN26CD002"].last_discussed_at = now - timedelta(days=40)
     session.commit()
     s = stats.pilot_stats(session)
     assert (s.students_with_target, s.students_sharing, s.discussions_30d) == (1, 1, 1)
@@ -269,15 +269,15 @@ def test_commit_with_error_row_refuses_and_keeps_everything(staff_client, sessio
     rao = session.query(Proctor).filter_by(email="rao@example.com").one()
     stu = make_person(session, _branch(session), "Blk", batch_year=YEAR + 1)
     session.add(ProctorBlock(proctor_id=rao.id, person_id=stu.id))
-    session.query(ProctorMentee).filter_by(usn="4JN26CS001").one().last_discussed_at = datetime.now(UTC)
+    session.query(ProctorMentee).filter_by(usn="4JN26CD001").one().last_discussed_at = datetime.now(UTC)
     session.commit()
-    bad = [row(usn="BAD"), row(usn="4JN26CS002", mname="Bala")]
+    bad = [row(usn="BAD"), row(usn="4JN26CD002", mname="Bala")]
     out = commit(staff_client, csv_files(bad))
     assert out["committed"] is False and out["errors"]
     with Session(test_engine) as s:
         assert s.query(Proctor).count() == 2
-        assert {m.usn for m in s.query(ProctorMentee)} == {"4JN26CS001", "4JN26CS002", "4JN26CS003"}
-        assert s.query(ProctorMentee).filter_by(usn="4JN26CS001").one().last_discussed_at is not None
+        assert {m.usn for m in s.query(ProctorMentee)} == {"4JN26CD001", "4JN26CD002", "4JN26CD003"}
+        assert s.query(ProctorMentee).filter_by(usn="4JN26CD001").one().last_discussed_at is not None
         assert s.query(ProctorBlock).count() == 1
     assert commit(staff_client, csv_files([]))["committed"] is False
     assert preview(staff_client, csv_files(GOOD))["committed"] is False

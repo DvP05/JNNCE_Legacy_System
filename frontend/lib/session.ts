@@ -12,6 +12,7 @@ import {
   type RoleSummary,
   type SearchHit,
 } from "@/lib/api";
+import { PILOT_BRANCH } from "@/lib/branches";
 
 const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:8000";
 
@@ -85,6 +86,6 @@ export async function getMe(): Promise<Me | null> {
 
 /** Safe-vocabulary search for the /search page (q already trimmed, 2-60 chars). */
 export function searchEntities(q: string, limit = 50): Promise<SearchHit[]> {
-  const qs = new URLSearchParams({ q, branch_code: "CSE", limit: String(limit) });
+  const qs = new URLSearchParams({ q, branch_code: PILOT_BRANCH.code, limit: String(limit) });
   return serverFetch(`/api/search?${qs}`);
 }

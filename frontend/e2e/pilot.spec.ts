@@ -14,7 +14,7 @@ const TEMPLATES = path.resolve(__dirname, "../../backend/app/pilot/templates");
 const SAMPLE = [path.join(TEMPLATES, "sample-people.csv"), path.join(TEMPLATES, "sample-events.csv")];
 
 const EMAIL_PERSON = { name: "Asha Rao", email: "asha.rao@example.com" };
-const SHARED_PERSON = { name: "Ravi Kumar", usn: "4JN19CS002" };
+const SHARED_PERSON = { name: "Ravi Kumar", usn: "4JN19CD002" };
 
 async function newMember(browser: Browser, email: string, contexts: BrowserContext[]) {
   const ctx = await browser.newContext();
@@ -101,7 +101,7 @@ test("pilot: import, invite, claim, approve, go public", async ({ browser }, inf
     const b = await newMember(browser, `e2e-pilot-b-${stamp}@example.com`, contexts);
     await b.goto(sharedUrl);
     await expect(b.getByRole("heading", { name: "Claim your profile" })).toBeVisible();
-    await b.getByLabel("Your USN").fill("4JN19CS999");
+    await b.getByLabel("Your USN").fill("4JN19CD999");
     await b.getByLabel("Store my profile so juniors can learn from my path (required)").check();
     await b.getByLabel("I am 18 or older").check();
     await b.getByRole("button", { name: "Claim this profile" }).click();

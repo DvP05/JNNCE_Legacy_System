@@ -1,4 +1,4 @@
-"""Deterministic synthetic CSE demo dataset (fake names, seeded RNG, no real people).
+"""Deterministic synthetic CSE (Data Science) demo dataset (fake names, seeded RNG, no real people).
 
 ``seed_demo`` only flushes; the CLI (``python -m app.seed``) owns the commit.
 """
@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.branch import PILOT_BRANCH_CODE, PILOT_BRANCH_NAME
 from app.entities import resolve_entity
 from app.config import settings
 from app.models import (
@@ -88,11 +89,11 @@ def _sem_start(batch: int, sem: int) -> date:
     return date(year, 8 if sem % 2 else 1, 15)
 
 
-def seed_demo(session: Session, branch_code: str = "CSE", n_people: int = 120, seed: int = 42) -> Branch:
+def seed_demo(session: Session, branch_code: str = PILOT_BRANCH_CODE, n_people: int = 120, seed: int = 42) -> Branch:
     rng = random.Random(seed)
     branch = session.scalar(select(Branch).where(Branch.code == branch_code))
     if branch is None:
-        branch = Branch(code=branch_code, name="Computer Science and Engineering")
+        branch = Branch(code=branch_code, name=PILOT_BRANCH_NAME)
         session.add(branch)
         session.flush()
 
@@ -265,14 +266,14 @@ def _grant_once(session: Session, account: Account, person: Person, purpose: Con
         _grant(session, account, person, purpose)
 
 
-def seed_proctor_demo(session: Session, branch_code: str = "CSE") -> dict:
+def seed_proctor_demo(session: Session, branch_code: str = PILOT_BRANCH_CODE) -> dict:
     """Fixed, idempotent proctor-loop demo: 4 proctors, 32 students with accounts, 8 mentees each.
 
     Only flushes; the caller commits.
     """
     branch = session.scalar(select(Branch).where(Branch.code == branch_code))
     if branch is None:
-        branch = Branch(code=branch_code, name="Computer Science and Engineering")
+        branch = Branch(code=branch_code, name=PILOT_BRANCH_NAME)
         session.add(branch)
         session.flush()
     _ensure_usable_roles(session, branch)
@@ -296,7 +297,7 @@ def seed_proctor_demo(session: Session, branch_code: str = "CSE") -> dict:
         name = f"{FIRST[(n * 5) % len(FIRST)]} {LAST[(n * 7) % len(LAST)]}"
         public = n % 3 != 0
         visibility = Visibility.public_campus if public else Visibility.aggregate_only
-        usn = f"4JN{(batch - 4) % 100:02d}CS{100 + n:03d}"
+        usn = f"4JN{(batch - 4) % 100:02d}CD{100 + n:03d}"
 
         account = session.scalar(select(Account).where(func.lower(Account.email) == email))
         if account is None:
@@ -379,7 +380,7 @@ def main() -> None:
         if args.demo:
             has_people = session.scalar(
                 select(func.count()).select_from(Person).join(Branch, Branch.id == Person.branch_id)
-                .where(Branch.code == "CSE")
+                .where(Branch.code == PILOT_BRANCH_CODE)
             )
             if not has_people:
                 seed_demo(session)
@@ -387,10 +388,10 @@ def main() -> None:
             session.commit()
             print(f"Proctor demo ready: {counts}")
             return
-        _purge_branch(session, "CSE")
+        _purge_branch(session, PILOT_BRANCH_CODE)
         seed_demo(session)
         session.commit()
-    print("Seeded 120 people for CSE")
+    print("Seeded 120 people for CSE (Data Science)")
 
 
 if __name__ == "__main__":

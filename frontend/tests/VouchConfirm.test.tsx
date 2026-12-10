@@ -28,7 +28,7 @@ describe("VouchConfirm", () => {
     vi.mocked(confirmVouch).mockResolvedValue({ status: "ok" });
     render(<VouchConfirm token="tok" />);
     const btn = await screen.findByRole("button", { name: "Yes, I know them" });
-    expect(screen.getByText("Vouch for Asha Rao, CSE 2023?")).toBeInTheDocument();
+    expect(screen.getByText("Vouch for Asha Rao, CSE (Data Science) 2023?")).toBeInTheDocument();
     expect(confirmVouch).not.toHaveBeenCalled();
     fireEvent.click(btn);
     expect(await screen.findByText(/Thanks — you vouched for Asha Rao/)).toBeInTheDocument();

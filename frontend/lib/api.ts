@@ -1,3 +1,4 @@
+import { PILOT_BRANCH } from "@/lib/branches";
 export type PatternRow = {
   key: string;
   name: string;
@@ -283,7 +284,7 @@ export function search(
   q: string,
   { kinds, limit = 10, signal }: { kinds?: readonly SearchKind[]; limit?: number; signal?: AbortSignal } = {},
 ): Promise<SearchHit[]> {
-  const qs = new URLSearchParams({ q, branch_code: "CSE", limit: String(limit) });
+  const qs = new URLSearchParams({ q, branch_code: PILOT_BRANCH.code, limit: String(limit) });
   if (kinds?.length) qs.set("kinds", kinds.join(","));
   return request(`/api/search?${qs}`, { signal });
 }
