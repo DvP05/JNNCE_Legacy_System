@@ -81,6 +81,7 @@ class AccountRole(enum.StrEnum):
 class ConsentPurpose(enum.StrEnum):
     profile_storage = "profile_storage"
     public_campus_listing = "public_campus_listing"
+    proctor_sharing = "proctor_sharing"
 
 
 class PersonOrigin(enum.StrEnum):
@@ -115,6 +116,12 @@ class ExplainerStatus(enum.StrEnum):
     pending = "pending"
     published = "published"
     rejected = "rejected"
+
+
+class StepStatus(enum.StrEnum):
+    planned = "planned"
+    doing = "doing"
+    done = "done"
 
 
 OUTCOME_KINDS: frozenset[EventKind] = frozenset(
@@ -526,3 +533,97 @@ class DailyViewCount(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     route: Mapped[str] = mapped_column(String(40), primary_key=True)
     count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+
+
+class StudentTarget(Base):
+    __tablename__ = "student_target"
+
+    person_id: Mapped[int] = mapped_column(
+        ForeignKey("person.id", ondelete="CASCADE"), primary_key=True
+    )
+    role_entity_id: Mapped[int] = mapped_column(ForeignKey("entity.id"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class RoadmapStep(Base):
+    __tablename__ = "roadmap_step"
+    __table_args__ = (Index("ix_roadmap_step_person_id", "person_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("person.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(120))
+    entity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("entity.id", ondelete="SET NULL"), nullable=True
+    )
+    kind: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    status: Mapped[StepStatus] = mapped_column(
+        _enum(StepStatus, "step_status"),
+        default=StepStatus.planned,
+        server_default=StepStatus.planned.value,
+    )
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    position: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    done_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class StudentUsn(Base):
+    __tablename__ = "student_usn"
+    __table_args__ = (UniqueConstraint("branch_id", "usn", name="uq_student_usn_branch_usn"),)
+
+    person_id: Mapped[int] = mapped_column(
+        ForeignKey("person.id", ondelete="CASCADE"), primary_key=True
+    )
+    branch_id: Mapped[int] = mapped_column(ForeignKey("branch.id"))
+    usn: Mapped[str] = mapped_column(String(20))
+
+
+class Proctor(Base):
+    __tablename__ = "proctor"
+    __table_args__ = (UniqueConstraint("branch_id", "email", name="uq_proctor_branch_email"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    branch_id: Mapped[int] = mapped_column(ForeignKey("branch.id"))
+    email: Mapped[str] = mapped_column(String(320))
+    name: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ProctorMentee(Base):
+    __tablename__ = "proctor_mentee"
+    __table_args__ = (
+        UniqueConstraint("branch_id", "usn", name="uq_proctor_mentee_branch_usn"),
+        Index("ix_proctor_mentee_proctor_id", "proctor_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    proctor_id: Mapped[int] = mapped_column(ForeignKey("proctor.id", ondelete="CASCADE"))
+    branch_id: Mapped[int] = mapped_column(ForeignKey("branch.id"))
+    usn: Mapped[str] = mapped_column(String(20))
+    mentee_name: Mapped[str] = mapped_column(String(200))
+    mentee_batch_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_discussed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class ProctorBlock(Base):
+    __tablename__ = "proctor_block"
+
+    proctor_id: Mapped[int] = mapped_column(
+        ForeignKey("proctor.id", ondelete="CASCADE"), primary_key=True
+    )
+    person_id: Mapped[int] = mapped_column(
+        ForeignKey("person.id", ondelete="CASCADE"), primary_key=True
+    )
