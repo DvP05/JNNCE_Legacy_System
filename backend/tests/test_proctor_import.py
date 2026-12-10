@@ -74,7 +74,7 @@ def msgs(out):
 
 def test_preview_counts_and_writes_nothing(staff_client, session):
     out = preview(staff_client, csv_files(GOOD))
-    assert out == {"proctors": 2, "mentees": 3, "matched_students": 0, "skipped_erased": 0,
+    assert out == {"proctors": 2, "mentees": 3, "matched_students": 0, "skipped_erased": 0, "committed": False,
                    "errors": []}
     assert session.query(Proctor).count() == 0
     assert session.query(ProctorMentee).count() == 0
@@ -262,3 +262,30 @@ def test_new_stats(staff_client, session):
     assert (s.students_with_target, s.students_sharing, s.discussions_30d) == (1, 1, 1)
     r = staff_client.get("/api/staff/pilot-stats").json()
     assert r["students_with_target"] == 1 and r["discussions_30d"] == 1
+
+
+def test_commit_with_error_row_refuses_and_keeps_everything(staff_client, session):
+    commit(staff_client, csv_files(GOOD))
+    rao = session.query(Proctor).filter_by(email="rao@example.com").one()
+    stu = make_person(session, _branch(session), "Blk", batch_year=YEAR + 1)
+    session.add(ProctorBlock(proctor_id=rao.id, person_id=stu.id))
+    session.query(ProctorMentee).filter_by(usn="4JN26CS001").one().last_discussed_at = datetime.now(UTC)
+    session.commit()
+    bad = [row(usn="BAD"), row(usn="4JN26CS002", mname="Bala")]
+    out = commit(staff_client, csv_files(bad))
+    assert out["committed"] is False and out["errors"]
+    with Session(test_engine) as s:
+        assert s.query(Proctor).count() == 2
+        assert {m.usn for m in s.query(ProctorMentee)} == {"4JN26CS001", "4JN26CS002", "4JN26CS003"}
+        assert s.query(ProctorMentee).filter_by(usn="4JN26CS001").one().last_discussed_at is not None
+        assert s.query(ProctorBlock).count() == 1
+    assert commit(staff_client, csv_files([]))["committed"] is False
+    assert preview(staff_client, csv_files(GOOD))["committed"] is False
+    assert commit(staff_client, csv_files(GOOD))["committed"] is True
+
+
+def test_reimport_updates_proctor_name(staff_client, session):
+    commit(staff_client, csv_files([row()]))
+    commit(staff_client, csv_files([row(pname="Dr Meera Rao")]))
+    with Session(test_engine) as s:
+        assert s.query(Proctor).one().name == "Dr Meera Rao"

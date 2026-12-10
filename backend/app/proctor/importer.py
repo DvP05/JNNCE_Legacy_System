@@ -6,7 +6,7 @@ the branch's proctor rows in one transaction and skips rows that have errors.
 """
 
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import date
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -49,6 +49,7 @@ class ProctorImportPreview:
     matched_students: int = 0
     skipped_erased: int = 0
     errors: list[RowError] = field(default_factory=list)
+    committed: bool = False
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -91,8 +92,6 @@ def _parse(files: list[tuple[str, bytes]], errors: list[RowError]) -> list[dict]
 
 
 def _validate(raw: list[dict], errors: list[RowError]) -> list[dict]:
-    from datetime import date
-
     year_max = date.today().year + 4
     seen: dict[str, int] = {}
     out: list[dict] = []
@@ -191,8 +190,8 @@ def commit_proctor_import(
     branch = _branch(session, branch_code)
     try:
         plan = _plan(session, branch, files)
-        if not plan.rows:
-            # Nothing usable: never wipe the existing sheet because of an empty/broken upload.
+        if plan.result.errors or not plan.rows:
+            # Ruling P5: any error row (or nothing usable) means nothing is written.
             session.rollback()
             return plan.result
         proctors = {
@@ -215,6 +214,8 @@ def commit_proctor_import(
             session.execute(delete(Proctor).where(Proctor.id.in_(gone)))
         for r in plan.rows:
             p = proctors.get(r["email"])
+            if p is not None:
+                p.name = r["pname"]
             if p is None:
                 p = Proctor(branch_id=branch.id, email=r["email"], name=r["pname"])
                 session.add(p)
@@ -234,6 +235,7 @@ def commit_proctor_import(
             branch_id=branch.id, account_id=staff.id, filename=filename[:255], counts=counts,
         ))
         session.commit()
+        plan.result.committed = True
     except Exception:
         session.rollback()
         raise
