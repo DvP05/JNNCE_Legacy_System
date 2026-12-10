@@ -14,7 +14,8 @@ const NEED_USN = "Enter your USN to share with your proctor.";
 
 /**
  * The proctor-sharing switch. The USN is asked for only when the department
- * doesn't already have it, and it is never shown back once sent.
+ * doesn't already have it, and it is never shown back once sent. A USN the student
+ * typed themselves can be replaced ("Change USN"); a department USN cannot.
  */
 export function ShareWithProctor({
   initial,
@@ -25,15 +26,25 @@ export function ShareWithProctor({
 }) {
   const [state, setState] = useState(initial);
   const [asking, setAsking] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [usn, setUsn] = useState("");
   const [usnError, setUsnError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const usnRef = useRef<HTMLDivElement>(null);
 
+  const usnOpen = asking || changing;
+
   useEffect(() => {
-    if (asking) usnRef.current?.querySelector("input")?.focus();
-  }, [asking]);
+    if (usnOpen) usnRef.current?.querySelector("input")?.focus();
+  }, [usnOpen]);
+
+  function closeUsn() {
+    setAsking(false);
+    setChanging(false);
+    setUsn("");
+    setUsnError(null);
+  }
 
   async function send(sharing: boolean, typed?: string) {
     setBusy(true);
@@ -42,8 +53,7 @@ export function ShareWithProctor({
     try {
       const next = typed ? await setShare(sharing, typed) : await setShare(sharing);
       setState(next);
-      setAsking(false);
-      setUsn("");
+      closeUsn();
     } catch (e) {
       const msg = errorMessage(e, "Couldn't change sharing — try again.");
       if (typed && e instanceof ApiError && (e.status === 409 || e.status === 422)) setUsnError(msg);
@@ -57,10 +67,10 @@ export function ShareWithProctor({
     setError(null);
     setUsnError(null);
     if (!next && asking) {
-      setAsking(false);
-      setUsn("");
+      closeUsn();
       return;
     }
+    if (changing) closeUsn();
     if (next && !state.usn_known) {
       setAsking(true);
       return;
@@ -79,6 +89,7 @@ export function ShareWithProctor({
   }
 
   const status = state.proctor_name ? `Your proctor: ${state.proctor_name}` : state.notice;
+  const submitLabel = asking ? "Share" : state.sharing ? "Save USN" : "Save and share";
 
   return (
     <div className="space-y-4">
@@ -100,13 +111,27 @@ export function ShareWithProctor({
         </p>
       </div>
 
-      {status && !asking && (
+      {status && !usnOpen && (
         <p className="border-t border-rule pt-4 text-ink" data-testid="share-status">
           {status}
         </p>
       )}
 
-      {asking && (
+      {state.usn_source === "you" && !usnOpen && (
+        <Button
+          variant="ghost"
+          disabled={busy || pending}
+          onClick={() => {
+            setError(null);
+            setChanging(true);
+          }}
+          className="w-full sm:w-auto"
+        >
+          Change USN
+        </Button>
+      )}
+
+      {usnOpen && (
         <form
           onSubmit={onSubmitUsn}
           noValidate
@@ -131,12 +156,12 @@ export function ShareWithProctor({
           </div>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy || pending} className="w-full sm:w-auto">
-              Share
+              {submitLabel}
             </Button>
             <Button
               variant="ghost"
               disabled={busy}
-              onClick={() => onToggle(false)}
+              onClick={() => (changing ? closeUsn() : onToggle(false))}
               className="w-full sm:w-auto"
             >
               Cancel

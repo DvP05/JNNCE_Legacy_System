@@ -82,6 +82,61 @@ describe("ShareWithProctor", () => {
     await vi.waitFor(() => expect(sw()).not.toBeChecked());
   });
 
+  it("offers Change USN only for a USN the student typed", () => {
+    const { unmount } = render(
+      <ShareWithProctor initial={{ ...off, sharing: true, usn_known: true, usn_source: "department" }} />,
+    );
+    expect(screen.queryByRole("button", { name: "Change USN" })).toBeNull();
+    unmount();
+    render(<ShareWithProctor initial={off} />);
+    expect(screen.queryByRole("button", { name: "Change USN" })).toBeNull();
+  });
+
+  it("changes a typed USN without ever showing the current one", async () => {
+    const notice = "Your department hasn't listed a proctor for you yet.";
+    const typed: ShareState = { sharing: true, usn_known: true, usn_source: "you", proctor_name: null, notice };
+    vi.mocked(setShare).mockResolvedValue({ ...typed, proctor_name: "Dr. Rao", notice: null });
+    render(<ShareWithProctor initial={typed} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change USN" }));
+    const field = screen.getByLabelText("Your USN");
+    expect(field).toHaveValue("");
+    expect(screen.getByText("As on your VTU marks card, e.g. 4JN19CS001")).toBeInTheDocument();
+    expect(sw()).toBeChecked();
+    fireEvent.change(field, { target: { value: "4jn24cs005" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save USN" }));
+    expect(setShare).toHaveBeenCalledWith(true, "4jn24cs005");
+    expect(await screen.findByText("Your proctor: Dr. Rao")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Your USN")).toBeNull();
+    expect(screen.queryByText(/4jn24cs005/i)).toBeNull();
+  });
+
+  it("shows a conflict on a changed USN as the only alert, and cancel keeps sharing", async () => {
+    vi.mocked(setShare).mockRejectedValue(new ApiError(409, "This USN is already linked; ask your department."));
+    render(<ShareWithProctor initial={{ ...off, sharing: true, usn_known: true, usn_source: "you" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change USN" }));
+    const field = screen.getByLabelText("Your USN");
+    fireEvent.click(screen.getByRole("button", { name: "Save USN" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter your USN to share with your proctor.");
+    expect(setShare).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: "4JN24CS002" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save USN" }));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("This USN is already linked; ask your department."),
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Your USN")).toBeNull();
+    expect(sw()).toBeChecked();
+    expect(setShare).toHaveBeenCalledTimes(1);
+  });
+
+  it("says Save and share when changing a USN while not sharing", () => {
+    render(<ShareWithProctor initial={{ ...off, usn_known: true, usn_source: "you" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change USN" }));
+    expect(screen.getByRole("button", { name: "Save and share" })).toBeInTheDocument();
+  });
+
   it("is disabled while a claim is pending", () => {
     render(<ShareWithProctor initial={off} pending />);
     expect(sw()).toBeDisabled();
