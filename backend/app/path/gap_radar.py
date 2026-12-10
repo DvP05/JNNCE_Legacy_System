@@ -122,16 +122,25 @@ def gap_radar(session: Session, person: Person) -> GapRadarResult:
         )
     }
 
-    items: list[GapItem] = []
-    for list_name, kind in LIST_KINDS.items():
-        for row in getattr(page, list_name):
-            items.append(
-                GapItem(
-                    list=list_name, key=row.key, name=row.name, people=row.people,
-                    share=row.share, has=(kind, row.key) in own,
-                    in_roadmap=(kind, row.key) in in_roadmap,
-                )
+    rows = [(name, kind, row) for name, kind in LIST_KINDS.items() for row in getattr(page, name)]
+    ids = {
+        (kind, key): eid
+        for eid, kind, key in session.execute(
+            select(Entity.id, Entity.kind, Entity.key).where(
+                Entity.key.in_({row.key for _, _, row in rows}),
+                Entity.kind.in_(set(LIST_KINDS.values())),
             )
+        )
+    }
+    items: list[GapItem] = []
+    for list_name, kind, row in rows:
+        items.append(
+            GapItem(
+                list=list_name, key=row.key, entity_id=ids[(kind, row.key)],
+                name=row.name, people=row.people, share=row.share,
+                has=(kind, row.key) in own, in_roadmap=(kind, row.key) in in_roadmap,
+            )
+        )
     gaps = sorted((i for i in items if not i.has), key=lambda i: (-i.share, i.name))
     return GapRadarResult(
         target_role_key=role.key, target_role_name=role.name, available=True, notice=None,

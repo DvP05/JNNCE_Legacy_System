@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field, field_validator
 class GapItem(BaseModel):
     list: Literal["courses", "internships", "skills", "project_domains"]
     key: str
+    #: The vocabulary entity's id, so "Add to my roadmap" can post it as the step's entity_id.
+    entity_id: int
     name: str
     people: int
     share: float

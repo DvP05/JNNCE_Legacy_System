@@ -246,3 +246,20 @@ def test_hidden_target_notice_and_rejected(session):
     session.commit()
     r = gap_radar(session, stu)
     assert r.available is False and r.notice == NOTICE and r.target_role_key == "quant"
+
+
+def test_gap_items_carry_entity_id_for_add_to_roadmap(session):
+    """The web adds a gap to the roadmap by entity_id; that step then flips in_roadmap."""
+    b, stu = _world(session)
+    set_target(session, stu, "software-engineer")
+    r = gap_radar(session, stu)
+    kinds = {"courses": EntityKind.course, "internships": EntityKind.company,
+             "skills": EntityKind.skill, "project_domains": EntityKind.project_domain}
+    for item in r.items:
+        ent = session.get(Entity, item.entity_id)
+        assert ent is not None and (ent.kind, ent.key) == (kinds[item.list], item.key)
+    gap = r.gaps[0]
+    session.add(RoadmapStep(person_id=stu.id, title=gap.name, entity_id=gap.entity_id, position=0))
+    session.commit()
+    again = gap_radar(session, stu)
+    assert [(i.list, i.key) for i in again.items if i.in_roadmap] == [(gap.list, gap.key)]
