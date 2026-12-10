@@ -12,14 +12,27 @@ from app.models import (
     InviteOutbox,
     Person,
     PersonContact,
+    ProctorBlock,
+    ProctorMentee,
+    RoadmapStep,
     SingleUseLink,
+    StudentTarget,
+    StudentUsn,
 )
 from app.pilot.usn import usn_hmac
+
+
+def _person_usns(session: Session, person_id: int) -> set[str]:
+    usns = set(session.scalars(select(PersonContact.usn).where(PersonContact.person_id == person_id)))
+    usns |= set(session.scalars(select(StudentUsn.usn).where(StudentUsn.person_id == person_id)))
+    return usns
 
 
 def suppress_person(session: Session, person_id: int) -> None:
     """Remember an erased person's USN (as an HMAC) so a re-import skips it."""
     usn = session.scalar(select(PersonContact.usn).where(PersonContact.person_id == person_id))
+    if usn is None:
+        usn = session.scalar(select(StudentUsn.usn).where(StudentUsn.person_id == person_id))
     if usn is None:
         return
     session.execute(
@@ -27,6 +40,25 @@ def suppress_person(session: Session, person_id: int) -> None:
         .values(usn_hmac=usn_hmac(usn))
         .on_conflict_do_nothing(index_elements=["usn_hmac"])
     )
+
+
+def erase_path_data(session: Session, person_id: int) -> None:
+    """Delete a person's path rows and every proctor-sheet row carrying their USN.
+
+    Call before the person row is deleted, while their USN rows still exist.
+    """
+    person = session.get(Person, person_id)
+    usns = _person_usns(session, person_id)
+    if person is not None and usns:
+        session.execute(
+            delete(ProctorMentee).where(
+                ProctorMentee.branch_id == person.branch_id, ProctorMentee.usn.in_(usns)
+            )
+        )
+    session.execute(delete(ProctorBlock).where(ProctorBlock.person_id == person_id))
+    session.execute(delete(RoadmapStep).where(RoadmapStep.person_id == person_id))
+    session.execute(delete(StudentTarget).where(StudentTarget.person_id == person_id))
+    session.execute(delete(StudentUsn).where(StudentUsn.person_id == person_id))
 
 
 def erase_imported_person(session: Session, staff: Account, person_id: int, confirm: str) -> None:
@@ -43,6 +75,7 @@ def erase_imported_person(session: Session, staff: Account, person_id: int, conf
             status_code=422, detail="Type the person's name exactly to confirm."
         )
     suppress_person(session, person_id)
+    erase_path_data(session, person_id)
     event_ids = select(Event.id).where(Event.person_id == person_id)
     session.execute(delete(EventSkill).where(EventSkill.event_id.in_(event_ids)))
     session.execute(delete(Event).where(Event.person_id == person_id))

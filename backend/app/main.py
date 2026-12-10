@@ -12,6 +12,7 @@ from app.claims.routes import router as claims_router
 from app.config import production_problems, settings
 from app.db import get_session
 from app.explainers.routes import router as explainers_router
+from app.path.routes import me_router as path_me_router
 from app.path.routes import router as path_router
 from app.pathway.routes import router as pathway_router
 from app.pilot.erase_routes import router as erase_router
@@ -79,6 +80,7 @@ def create_app() -> FastAPI:
 
     app.include_router(pathway_router)
     app.include_router(path_router)
+    app.include_router(path_me_router)
     app.include_router(twins_router)
     app.include_router(auth_router)
     app.include_router(profile_router)

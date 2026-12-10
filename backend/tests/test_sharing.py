@@ -1,0 +1,192 @@
+from datetime import UTC, datetime
+
+from sqlalchemy.orm import Session
+
+from app.models import (
+    Consent,
+    ConsentPurpose,
+    ErasedUsn,
+    Person,
+    PersonContact,
+    Proctor,
+    ProctorBlock,
+    ProctorMentee,
+    RoadmapStep,
+    StudentTarget,
+    StudentUsn,
+)
+from app.path.sharing import is_sharing
+from app.pilot.usn import usn_hmac
+from tests.conftest import attach_account, test_engine
+from tests.test_pathway_service import make_branch, make_person
+
+YEAR = datetime.now(UTC).year
+NOT_LISTED = "Your department hasn't listed a proctor for you yet."
+
+
+def _world(session):
+    b = make_branch(session)
+    dept = make_person(session, b, "Dept", batch_year=YEAR + 1)
+    session.add(PersonContact(person_id=dept.id, branch_id=b.id, usn="4JN22CS001", email="d@x.com"))
+    selfp = make_person(session, b, "Self", batch_year=YEAR + 1)
+    proctor = Proctor(branch_id=b.id, email="p@example.com", name="Dr Rao")
+    session.add(proctor)
+    session.flush()
+    session.commit()
+    return b, dept, selfp, proctor
+
+
+def test_department_usn_not_asked(session):
+    b, dept, selfp, proctor = _world(session)
+    c = attach_account(session, dept, "dept@example.com")
+    s = c.get("/api/me/share").json()
+    assert s == {
+        "sharing": False, "usn_known": True, "usn_source": "department",
+        "proctor_name": None, "notice": None,
+    }
+    r = c.put("/api/me/share", json={"sharing": True})
+    assert r.status_code == 200 and r.json()["sharing"] is True
+    assert r.json()["notice"] == NOT_LISTED
+
+
+def test_self_service_must_give_usn(session):
+    b, dept, selfp, proctor = _world(session)
+    c = attach_account(session, selfp, "self@example.com")
+    r = c.put("/api/me/share", json={"sharing": True})
+    assert r.status_code == 422 and r.json()["detail"] == "Enter your USN to share with your proctor."
+    r = c.put("/api/me/share", json={"sharing": True, "usn": "nonsense"})
+    assert r.status_code == 422 and r.json()["detail"] == "Not a valid VTU USN (e.g. 4JN19CS001)."
+    assert not is_sharing(session, selfp.id)
+    r = c.put("/api/me/share", json={"sharing": True, "usn": " 4jn22 cs002 "})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["usn_known"] and body["usn_source"] == "you" and body["sharing"]
+    assert "4JN22CS002" not in r.text and "4jn22" not in r.text.lower()
+    assert "4JN22CS002" not in c.get("/api/me/share").text
+
+
+def test_usn_conflict(session):
+    b, dept, selfp, proctor = _world(session)
+    c = attach_account(session, selfp, "self@example.com")
+    r = c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS001"})
+    assert r.status_code == 409 and r.json()["detail"] == "This USN is already linked; ask your department."
+    other = make_person(session, b, "Other", batch_year=YEAR + 1)
+    session.add(StudentUsn(person_id=other.id, branch_id=b.id, usn="4JN22CS003"))
+    session.commit()
+    r = c.put("/api/me/share", json={"sharing": True, "usn": "4jn22cs003"})
+    assert r.status_code == 409
+    assert session.query(StudentUsn).filter_by(person_id=selfp.id).count() == 0
+    assert not is_sharing(session, selfp.id)
+
+
+def test_consent_recorded_withdrawn_and_durable(session):
+    b, dept, selfp, proctor = _world(session)
+    c = attach_account(session, dept, "dept@example.com")
+    c.put("/api/me/share", json={"sharing": True})
+    c.put("/api/me/share", json={"sharing": True})
+    with Session(test_engine) as other:
+        rows = other.query(Consent).filter_by(
+            person_id=dept.id, purpose=ConsentPurpose.proctor_sharing
+        ).all()
+        assert len(rows) == 1 and rows[0].withdrawn_at is None
+        assert is_sharing(other, dept.id)
+    assert c.put("/api/me/share", json={"sharing": False}).json()["sharing"] is False
+    with Session(test_engine) as other:
+        row = other.query(Consent).filter_by(person_id=dept.id, purpose=ConsentPurpose.proctor_sharing).one()
+        assert row.withdrawn_at is not None
+        assert not is_sharing(other, dept.id)
+    c.put("/api/me/share", json={"sharing": True})
+    with Session(test_engine) as other:
+        assert other.query(Consent).filter_by(person_id=dept.id, purpose=ConsentPurpose.proctor_sharing).count() == 2
+
+
+def test_proctor_name_and_block(session):
+    b, dept, selfp, proctor = _world(session)
+    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CS001", mentee_name="Dept"))
+    session.commit()
+    c = attach_account(session, dept, "dept@example.com")
+    r = c.put("/api/me/share", json={"sharing": True}).json()
+    assert r["proctor_name"] == "Dr Rao" and r["notice"] is None
+    session.add(ProctorBlock(proctor_id=proctor.id, person_id=dept.id))
+    session.commit()
+    r = c.get("/api/me/share").json()
+    assert r["proctor_name"] is None and r["notice"] == NOT_LISTED
+
+
+def test_non_student_403(session):
+    b, dept, selfp, proctor = _world(session)
+    old = make_person(session, b, "Old", batch_year=2019)
+    session.commit()
+    c = attach_account(session, old, "old@example.com")
+    assert c.get("/api/me/share").status_code == 403
+    assert c.put("/api/me/share", json={"sharing": False}).status_code == 403
+
+
+def test_export_includes_path(session):
+    b, dept, selfp, proctor = _world(session)
+    c = attach_account(session, dept, "dept@example.com")
+    c.post("/api/me/roadmap", json={"title": "A"})
+    out = c.get("/api/me/export").json()
+    assert out["target"] is None and out["usn_linked"] is True
+    assert [s["title"] for s in out["roadmap"]] == ["A"]
+    assert "4JN22CS001" not in c.get("/api/me/export").text
+
+
+def _path_rows(session, p, b, proctor):
+    session.add(StudentTarget(person_id=p.id, role_entity_id=_role(session)))
+    session.add(RoadmapStep(person_id=p.id, title="x", position=0))
+    session.add(ProctorBlock(proctor_id=proctor.id, person_id=p.id))
+    session.commit()
+
+
+def _role(session):
+    from app.entities import resolve_entity
+    from app.models import EntityKind
+
+    e = resolve_entity(session, EntityKind.role, "Software Engineer")
+    session.flush()
+    return e.id
+
+
+def test_self_erase_removes_path_and_suppresses_student_usn(session):
+    b, dept, selfp, proctor = _world(session)
+    pid = selfp.id
+    c = attach_account(session, selfp, "self@example.com")
+    c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS009"})
+    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CS009", mentee_name="S"))
+    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CS010", mentee_name="Keep"))
+    _path_rows(session, selfp, b, proctor)
+    r = c.request("DELETE", "/api/me", json={"confirm": "self@example.com"})
+    assert r.status_code == 204
+    session.expire_all()
+    assert session.get(Person, pid) is None
+    for model in (StudentTarget, RoadmapStep, StudentUsn, ProctorBlock):
+        assert session.query(model).filter_by(person_id=pid).count() == 0
+    assert [m.usn for m in session.query(ProctorMentee).all()] == ["4JN22CS010"]
+    assert session.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4JN22CS009")).count() == 1
+
+
+def test_staff_erase_removes_path_rows_and_suppresses_student_usn(session):
+    from app.pilot.erase import erase_imported_person
+
+    b, dept, selfp, proctor = _world(session)
+    pid = dept.id
+    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CS001", mentee_name="D"))
+    _path_rows(session, dept, b, proctor)
+    erase_imported_person(session, None, pid, "Dept")
+    session.commit()
+    for model in (StudentTarget, RoadmapStep, ProctorBlock):
+        assert session.query(model).filter_by(person_id=pid).count() == 0
+    assert session.query(ProctorMentee).count() == 0
+    assert session.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4JN22CS001")).count() == 1
+
+
+def test_suppress_person_falls_back_to_student_usn(session):
+    from app.pilot.erase import suppress_person
+
+    b, dept, selfp, proctor = _world(session)
+    session.add(StudentUsn(person_id=selfp.id, branch_id=b.id, usn="4JN22CS077"))
+    session.commit()
+    suppress_person(session, selfp.id)
+    session.commit()
+    assert session.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4JN22CS077")).count() == 1
