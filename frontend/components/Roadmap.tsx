@@ -1,0 +1,291 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Field } from "@/components/ui/Field";
+import { FileLabel } from "@/components/ui/FileLabel";
+import { FormError } from "@/components/ui/FormError";
+import { InlineConfirm } from "@/components/ui/InlineConfirm";
+import {
+  addRoadmapStep,
+  deleteRoadmapStep,
+  errorMessage,
+  moveRoadmapStep,
+  updateRoadmapStep,
+  type RoadmapStep,
+  type StepStatus,
+} from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+const TITLE_MAX = 120;
+const NOTE_MAX = 500;
+
+const STATUSES: ReadonlyArray<{ value: StepStatus; label: string }> = [
+  { value: "planned", label: "Planned" },
+  { value: "doing", label: "Doing" },
+  { value: "done", label: "Done" },
+];
+
+const KIND_LABEL: Record<string, string> = {
+  course: "Course",
+  internship: "Internship",
+  skill: "Skill",
+  project_domain: "Project area",
+};
+
+const iconButton =
+  "inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-rule bg-card text-ink " +
+  "transition-colors duration-150 hover:bg-paper-deep motion-reduce:transition-none " +
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring " +
+  "disabled:pointer-events-none disabled:opacity-40";
+
+function Arrow({ up }: { up: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-4"
+    >
+      <path d={up ? "M8 13V3M3.5 7.5L8 3l4.5 4.5" : "M8 3v10M3.5 8.5L8 13l4.5-4.5"} />
+    </svg>
+  );
+}
+
+/** Planned / Doing / Done as one segmented radio group (each segment ≥44px tall). */
+function StatusControl({
+  step,
+  disabled,
+  onChange,
+}: {
+  step: RoadmapStep;
+  disabled: boolean;
+  onChange: (s: StepStatus) => void;
+}) {
+  return (
+    <fieldset className="min-w-0" disabled={disabled}>
+      <legend className="sr-only">{`Status of ${step.title}`}</legend>
+      <div className="inline-flex rounded-md border border-rule bg-paper-deep p-0.5">
+        {STATUSES.map((s) => (
+          <label key={s.value} className="relative cursor-pointer has-disabled:cursor-not-allowed">
+            <input
+              type="radio"
+              name={`status-${step.id}`}
+              value={s.value}
+              checked={step.status === s.value}
+              onChange={() => onChange(s.value)}
+              className="peer sr-only"
+            />
+            <span
+              className={cn(
+                "flex min-h-10 min-w-[4.5rem] items-center justify-center rounded-[4px] px-3 text-sm font-medium text-ink-muted",
+                "transition-colors duration-150 motion-reduce:transition-none",
+                "peer-checked:bg-card peer-checked:text-ink peer-checked:shadow-sm",
+                "peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-ring",
+                "peer-disabled:opacity-60",
+              )}
+            >
+              {s.label}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/**
+ * The student's own roadmap. Controlled: the parent holds the steps so gaps
+ * added from the radar appear here too. Each change goes straight to the API;
+ * the server's answer replaces the local copy.
+ */
+export function Roadmap({
+  steps,
+  onStepsChange,
+  pending = false,
+}: {
+  steps: RoadmapStep[];
+  onStepsChange: (steps: RoadmapStep[]) => void;
+  pending?: boolean;
+}) {
+  const [title, setTitle] = useState("");
+  const [notes, setNotes] = useState<Record<number, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [armed, setArmed] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState("");
+
+  const locked = pending || busy;
+  const done = steps.filter((s) => s.status === "done").length;
+  const noteOf = (s: RoadmapStep) => notes[s.id] ?? s.note ?? "";
+
+  async function run(fn: () => Promise<void>, fallback: string) {
+    setBusy(true);
+    setError(null);
+    setSaved("");
+    try {
+      await fn();
+    } catch (e) {
+      setError(errorMessage(e, fallback));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const replace = (next: RoadmapStep) => steps.map((s) => (s.id === next.id ? next : s));
+
+  function onStatus(step: RoadmapStep, status: StepStatus) {
+    run(async () => {
+      onStepsChange(replace(await updateRoadmapStep(step.id, { status })));
+    }, "Couldn't change the status — try again.");
+  }
+
+  function onMove(step: RoadmapStep, direction: "up" | "down") {
+    run(async () => {
+      onStepsChange(await moveRoadmapStep(step.id, direction));
+    }, "Couldn't move this step — try again.");
+  }
+
+  function onNoteBlur(step: RoadmapStep) {
+    const value = noteOf(step).trim();
+    if (value === (step.note ?? "")) return;
+    run(async () => {
+      const next = await updateRoadmapStep(step.id, { note: value || null });
+      onStepsChange(replace(next));
+      setNotes((n) => {
+        const rest = { ...n };
+        delete rest[step.id];
+        return rest;
+      });
+      setSaved(`Note saved for ${step.title}.`);
+    }, "Couldn't save the note — try again.");
+  }
+
+  function onDelete(step: RoadmapStep) {
+    setArmed(null);
+    run(async () => {
+      await deleteRoadmapStep(step.id);
+      onStepsChange(steps.filter((s) => s.id !== step.id));
+    }, "Couldn't delete this step — try again.");
+  }
+
+  function onAdd(e: FormEvent) {
+    e.preventDefault();
+    const t = title.trim();
+    if (!t || locked) return;
+    run(async () => {
+      const step = await addRoadmapStep({ title: t });
+      onStepsChange([...steps, step]);
+      setTitle("");
+    }, "Couldn't add this step — try again.");
+  }
+
+  return (
+    <div className="space-y-5">
+      {steps.length > 0 ? (
+        <>
+          <FileLabel parts={[`${steps.length} ${steps.length === 1 ? "step" : "steps"}`, `${done} done`]} />
+          <ol className="space-y-3">
+            {steps.map((s, i) => (
+              <Card as="li" key={s.id} className="space-y-4">
+                <div className="min-w-0 space-y-1.5">
+                  <FileLabel parts={[`Step ${String(i + 1).padStart(2, "0")}`, KIND_LABEL[s.kind ?? ""] ?? "Your own step"]} />
+                  <h4
+                    className={cn(
+                      "break-words font-display text-xl font-bold leading-tight tracking-[-0.01em]",
+                      s.status === "done" ? "text-ink-muted" : "text-ink",
+                    )}
+                  >
+                    {s.title}
+                  </h4>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusControl step={s} disabled={locked} onChange={(v) => onStatus(s, v)} />
+                  <div className="flex items-center gap-2 sm:ml-auto">
+                    <button
+                      type="button"
+                      className={iconButton}
+                      disabled={locked || i === 0}
+                      onClick={() => onMove(s, "up")}
+                      aria-label={`Move ${s.title} up`}
+                      title="Move up"
+                    >
+                      <Arrow up />
+                    </button>
+                    <button
+                      type="button"
+                      className={iconButton}
+                      disabled={locked || i === steps.length - 1}
+                      onClick={() => onMove(s, "down")}
+                      aria-label={`Move ${s.title} down`}
+                      title="Move down"
+                    >
+                      <Arrow up={false} />
+                    </button>
+                    <InlineConfirm
+                      subject={s.title}
+                      armed={armed === s.id}
+                      disabled={locked}
+                      onArm={() => setArmed(s.id)}
+                      onCancel={() => setArmed(null)}
+                      onConfirm={() => onDelete(s)}
+                    />
+                  </div>
+                </div>
+                <Field
+                  as="textarea"
+                  id={`step-note-${s.id}`}
+                  label={
+                    <>
+                      Note <span className="sr-only">{`for ${s.title}`}</span>
+                    </>
+                  }
+                  rows={2}
+                  maxLength={NOTE_MAX}
+                  disabled={pending}
+                  placeholder="What you'll do, or what you learned"
+                  value={noteOf(s)}
+                  onChange={(e) => setNotes((n) => ({ ...n, [s.id]: e.target.value }))}
+                  onBlur={() => onNoteBlur(s)}
+                />
+              </Card>
+            ))}
+          </ol>
+        </>
+      ) : (
+        <div className="space-y-1">
+          <p className="font-display text-2xl font-bold tracking-[-0.02em] text-ink">Nothing planned yet</p>
+          <p className="max-w-[60ch] text-ink-muted">
+            Add a gap from the list above, or write your own step below.
+          </p>
+        </div>
+      )}
+
+      <FormError>{error}</FormError>
+      <p aria-live="polite" className="sr-only">
+        {saved}
+      </p>
+
+      <form onSubmit={onAdd} noValidate className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <Field
+          id="step-new"
+          className="flex-1"
+          label="Add your own step"
+          maxLength={TITLE_MAX}
+          disabled={pending}
+          placeholder="e.g. Finish the DBMS mini-project"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <Button type="submit" disabled={locked || title.trim() === ""} className="w-full sm:w-auto">
+          Add step
+        </Button>
+      </form>
+    </div>
+  );
+}

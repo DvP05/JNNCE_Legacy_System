@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ExplainerList } from "@/components/ExplainerList";
 import { PatternList } from "@/components/PatternList";
 import { River } from "@/components/River";
+import { SetTargetButton } from "@/components/SetTargetButton";
 import { fileNumber } from "@/components/RoleLedger";
 import { SuppressedNotice } from "@/components/SuppressedNotice";
 import { buttonClasses } from "@/components/ui/Button";
@@ -10,8 +11,15 @@ import { Card } from "@/components/ui/Card";
 import { FileLabel } from "@/components/ui/FileLabel";
 import { Page } from "@/components/ui/Page";
 import { Stat } from "@/components/ui/Stat";
-import { ApiError, type PathwayResult, type RiverResult, type RoleSummary } from "@/lib/api";
-import { getPathway, getRiver, getRoles } from "@/lib/session";
+import {
+  ApiError,
+  type GapRadarResult,
+  type Me,
+  type PathwayResult,
+  type RiverResult,
+  type RoleSummary,
+} from "@/lib/api";
+import { getMe, getPathway, getRiver, getRoles, serverFetch } from "@/lib/session";
 
 const sectionTitle =
   "break-words font-display text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-ink sm:text-4xl";
@@ -31,6 +39,8 @@ export default async function RolePathwayPage({
   const rolesPromise = getRoles("CSE").catch((): RoleSummary[] => []);
   // Same for the branch River (this role highlighted); it is omitted if it fails.
   const riverPromise = getRiver("CSE", roleKey).catch((): RiverResult | null => null);
+  // "Set as my target" is for signed-in current students; any failure just hides it.
+  const mePromise = getMe().catch((): Me | null => null);
   let data: PathwayResult;
   try {
     data = await getPathway("CSE", roleKey, verifiedOnly);
@@ -40,6 +50,13 @@ export default async function RolePathwayPage({
   }
   const index = (await rolesPromise).findIndex((r) => r.key === roleKey);
   const river = await riverPromise;
+  const me = await mePromise;
+  const student = !data.suppressed && me?.person && me.is_student ? me : null;
+  const myTarget = student
+    ? await serverFetch<GapRadarResult>("/api/me/path")
+        .then((r) => r.target_role_key)
+        .catch(() => null)
+    : null;
 
   const toggleHref = verifiedOnly
     ? `/roles/${roleKey}`
@@ -89,6 +106,13 @@ export default async function RolePathwayPage({
               Verified only
               <span className="sr-only">{verifiedOnly ? ": on" : ": off"}</span>
             </Link>
+            {student && (
+              <SetTargetButton
+                roleKey={roleKey}
+                isTarget={myTarget === roleKey}
+                pending={student.claim_pending}
+              />
+            )}
           </div>
         </div>
       </header>

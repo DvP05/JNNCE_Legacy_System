@@ -182,6 +182,10 @@ export type Me = {
   person: PersonOut | null;
   /** True while a claim awaits staff approval: the record is read-only. */
   claim_pending: boolean;
+  /** A current student (batch year this year or later): gets My path. */
+  is_student?: boolean;
+  /** The account's email is on the department's proctor sheet. */
+  is_proctor?: boolean;
 };
 
 export type ProfileCreate = {
@@ -631,3 +635,113 @@ export type PilotStats = {
   weekly_active: number;
   views_7d: Record<string, number>;
 };
+
+// ---------------------------------------------------------------- my path (students)
+
+export type GapList = "courses" | "internships" | "skills" | "project_domains";
+
+/** One row of the target role's page, marked against the student's own record. */
+export type GapItem = {
+  list: GapList;
+  key: string;
+  entity_id: number;
+  name: string;
+  people: number;
+  share: number;
+  has: boolean;
+  in_roadmap: boolean;
+};
+
+/**
+ * No target yet: target_role_key is null. Too few seniors on the target:
+ * available is false and notice says why. Rows only ever come from the role page.
+ */
+export type GapRadarResult = {
+  target_role_key: string | null;
+  target_role_name: string | null;
+  available: boolean;
+  notice: string | null;
+  cohort_size: number | null;
+  items: GapItem[];
+  gaps: GapItem[];
+  top_gaps: GapItem[];
+};
+
+export type StepStatus = "planned" | "doing" | "done";
+
+export type RoadmapStep = {
+  id: number;
+  title: string;
+  entity_id: number | null;
+  kind: string | null;
+  status: StepStatus;
+  note: string | null;
+  position: number;
+  done_at: string | null;
+};
+
+export type RoadmapCreate = { title: string; entity_id?: number | null; kind?: string | null; note?: string | null };
+export type RoadmapPatch = { title?: string; status?: StepStatus; note?: string | null };
+
+/** The USN itself is never sent back, only whether one is known and where it came from. */
+export type ShareState = {
+  sharing: boolean;
+  usn_known: boolean;
+  usn_source: "department" | "you" | null;
+  proctor_name: string | null;
+  notice: string | null;
+};
+
+export function getMyPath(): Promise<GapRadarResult> {
+  return request("/api/me/path");
+}
+
+/** Roles with enough seniors to aim for. */
+export function listTargetRoles(): Promise<RoleSummary[]> {
+  return request("/api/me/path/roles");
+}
+
+export async function setTarget(role_key: string): Promise<void> {
+  await request("/api/me/path/target", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role_key }),
+  });
+}
+
+export function listRoadmap(): Promise<RoadmapStep[]> {
+  return request("/api/me/roadmap");
+}
+
+export function addRoadmapStep(body: RoadmapCreate): Promise<RoadmapStep> {
+  return postJson("/api/me/roadmap", body);
+}
+
+export function updateRoadmapStep(id: number, body: RoadmapPatch): Promise<RoadmapStep> {
+  return request(`/api/me/roadmap/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Returns the whole roadmap in its new order. */
+export function moveRoadmapStep(id: number, direction: "up" | "down"): Promise<RoadmapStep[]> {
+  return postJson(`/api/me/roadmap/${id}/move`, { direction });
+}
+
+export async function deleteRoadmapStep(id: number): Promise<void> {
+  await request(`/api/me/roadmap/${id}`, { method: "DELETE" });
+}
+
+export function getShare(): Promise<ShareState> {
+  return request("/api/me/share");
+}
+
+export function setShare(sharing: boolean, usn?: string): Promise<ShareState> {
+  return request("/api/me/share", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(usn ? { sharing, usn } : { sharing }),
+  });
+}
