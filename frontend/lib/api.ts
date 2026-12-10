@@ -832,3 +832,15 @@ export function previewProctorImport(files: File[]): Promise<ProctorImportResult
 export function commitProctorImport(files: File[]): Promise<ProctorImportResult> {
   return postFiles("/api/staff/proctor-import/commit", files);
 }
+
+/** A student a proctor marked "Not my mentee". No USN or email. */
+export type ProctorBlockOut = { person_id: number; display_name: string };
+
+export function listProctorBlocks(proctorId: number): Promise<ProctorBlockOut[]> {
+  return request(`/api/staff/proctors/${proctorId}/blocks`);
+}
+
+/** Undoes a "Not my mentee": the student matches that proctor's sheet again. */
+export async function clearProctorBlock(proctorId: number, personId: number): Promise<void> {
+  await request(`/api/staff/proctors/${proctorId}/blocks/${personId}`, { method: "DELETE" });
+}

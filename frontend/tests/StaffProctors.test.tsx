@@ -14,12 +14,16 @@ vi.mock("@/lib/api", async () => {
     staffProctorView: vi.fn(),
     staffProctorMentee: vi.fn(),
     markDiscussed: vi.fn(),
+    listProctorBlocks: vi.fn(),
+    clearProctorBlock: vi.fn(),
   };
 });
 
 import { StaffProctors } from "@/components/StaffProctors";
 import {
+  clearProctorBlock,
   commitProctorImport,
+  listProctorBlocks,
   previewProctorImport,
   staffProctorMentee,
   staffProctorView,
@@ -70,9 +74,17 @@ function pick(files: File[]) {
 
 describe("StaffProctors", () => {
   beforeEach(() => {
-    for (const f of [previewProctorImport, commitProctorImport, staffProctorView, staffProctorMentee]) {
+    for (const f of [
+      previewProctorImport,
+      commitProctorImport,
+      staffProctorView,
+      staffProctorMentee,
+      listProctorBlocks,
+      clearProctorBlock,
+    ]) {
       vi.mocked(f).mockReset();
     }
+    vi.mocked(listProctorBlocks).mockResolvedValue([]);
     refresh.mockReset();
   });
 
@@ -176,5 +188,48 @@ describe("StaffProctors", () => {
   it("says when no proctors are loaded yet", () => {
     render(<StaffProctors proctors={[]} />);
     expect(screen.getByText(/No proctors yet/)).toBeInTheDocument();
+  });
+
+  it("lists a proctor's blocks and clears one only after a confirm", async () => {
+    vi.mocked(staffProctorView).mockResolvedValue([row]);
+    vi.mocked(listProctorBlocks)
+      .mockResolvedValueOnce([{ person_id: 42, display_name: "Asha K" }])
+      .mockResolvedValueOnce([]);
+    vi.mocked(clearProctorBlock).mockResolvedValue();
+    render(<StaffProctors proctors={proctors} />);
+    fireEvent.change(screen.getByLabelText("Proctor"), { target: { value: "1" } });
+    await waitFor(() => expect(listProctorBlocks).toHaveBeenCalledWith(1));
+    const blocks = await screen.findByRole("list", { name: "Blocks" });
+    expect(within(blocks).getByText("Asha K")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Asha K" }));
+    expect(clearProctorBlock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm clear Asha K" }));
+    await waitFor(() => expect(clearProctorBlock).toHaveBeenCalledWith(1, 42));
+    expect(await screen.findByText("No blocks.")).toBeInTheDocument();
+    expect(listProctorBlocks).toHaveBeenCalledTimes(2);
+  });
+
+  it("says No blocks. when there are none", async () => {
+    vi.mocked(staffProctorView).mockResolvedValue([row]);
+    render(<StaffProctors proctors={proctors} />);
+    fireEvent.change(screen.getByLabelText("Proctor"), { target: { value: "2" } });
+    expect(await screen.findByText("No blocks.")).toBeInTheDocument();
+  });
+
+  it("focuses the mentee heading on open and keeps the filter on the way back", async () => {
+    vi.mocked(staffProctorView).mockResolvedValue([row]);
+    vi.mocked(staffProctorMentee).mockResolvedValue({ row, radar: null, roadmap: [] });
+    render(<StaffProctors proctors={proctors} />);
+    fireEvent.change(screen.getByLabelText("Proctor"), { target: { value: "1" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Shared" }));
+    await waitFor(() => expect(staffProctorView).toHaveBeenLastCalledWith(1, "shared"));
+    fireEvent.click(await screen.findByRole("button", { name: "Asha Kumar" }));
+    await waitFor(() => {
+      const active = document.activeElement as HTMLElement;
+      expect(active.tagName).toBe("H3");
+      expect(active).toHaveTextContent("Asha Kumar");
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Back to Dr Meera Rao/ }));
+    expect(await screen.findByRole("button", { name: "Shared" })).toHaveAttribute("aria-pressed", "true");
   });
 });

@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   fileNames,
   ImportPicker,
@@ -17,10 +17,13 @@ import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { FileLabel } from "@/components/ui/FileLabel";
 import { FormError } from "@/components/ui/FormError";
+import { InlineConfirm } from "@/components/ui/InlineConfirm";
 import { Stat } from "@/components/ui/Stat";
 import {
+  clearProctorBlock,
   commitProctorImport,
   errorMessage,
+  listProctorBlocks,
   previewProctorImport,
   proctorTemplateUrl,
   staffProctorMentee,
@@ -28,14 +31,17 @@ import {
   type MenteeDetail,
   type MenteeFilter,
   type MenteeRow,
+  type ProctorBlockOut,
   type ProctorImportResult,
   type ProctorSummary,
 } from "@/lib/api";
 
-// The radar and roadmap only load when staff open a mentee.
-const ProctorMenteeDetail = dynamic(() =>
-  import("@/components/ProctorMenteeDetail").then((m) => m.ProctorMenteeDetail),
-);
+// The radar and roadmap only load when staff open a mentee. The chunk is
+// fetched as soon as a proctor is picked, so opening a mentee doesn't flash.
+const loadDetail = () => import("@/components/ProctorMenteeDetail").then((m) => m.ProctorMenteeDetail);
+const ProctorMenteeDetail = dynamic(loadDetail, {
+  loading: () => <p className="py-6 text-ink-muted">Opening the mentee…</p>,
+});
 
 const FIX_FIRST = "Fix the errors before importing.";
 
@@ -162,6 +168,78 @@ function ProctorImport() {
   );
 }
 
+/** Students this proctor marked "Not my mentee". Clearing one lets them match the sheet again. */
+function ProctorBlocks({ proctorId }: { proctorId: number }) {
+  const [blocks, setBlocks] = useState<ProctorBlockOut[] | null>(null);
+  const [armed, setArmed] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setBlocks(await listProctorBlocks(proctorId));
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't load the blocks — try again."));
+    }
+  }, [proctorId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function clear(b: ProctorBlockOut) {
+    setArmed(null);
+    setBusy(true);
+    setError(null);
+    try {
+      await clearProctorBlock(proctorId, b.person_id);
+      await load();
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't clear this block — try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="min-w-0 space-y-3 border-t border-rule pt-5">
+      <h4 id={`blocks-h-${proctorId}`} className="font-display text-xl font-bold tracking-[-0.02em] text-ink">
+        Not-my-mentee blocks
+      </h4>
+      <p className="max-w-[60ch] text-sm text-ink-muted">
+        Students this proctor said aren&apos;t theirs. Clear one if it was a mistake: they match the sheet again.
+      </p>
+      <FormError>{error}</FormError>
+      {blocks === null ? null : blocks.length === 0 ? (
+        <p className="text-ink-muted">No blocks.</p>
+      ) : (
+        <ul aria-label="Blocks" className="divide-y divide-rule border-y border-rule">
+          {blocks.map((b) => (
+            <li
+              key={b.person_id}
+              className="flex min-w-0 flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <span className="min-w-0 break-words font-medium text-ink">{b.display_name}</span>
+              <div className="flex flex-wrap gap-2">
+                <InlineConfirm
+                  subject={b.display_name}
+                  verb="Clear"
+                  verbing="clearing"
+                  armed={armed === b.person_id}
+                  disabled={busy}
+                  onArm={() => setArmed(b.person_id)}
+                  onCancel={() => setArmed(null)}
+                  onConfirm={() => void clear(b)}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** Pick a proctor and see exactly what they see, read-only. */
 function ProctorLens({ proctors }: { proctors: ProctorSummary[] }) {
   const [chosen, setChosen] = useState<number | null>(null);
@@ -190,6 +268,7 @@ function ProctorLens({ proctors }: { proctors: ProctorSummary[] }) {
     setOpen(null);
     setError(null);
     if (id === null) return;
+    void loadDetail();
     setBusy(true);
     try {
       const data = await staffProctorView(id, null);
@@ -254,6 +333,7 @@ function ProctorLens({ proctors }: { proctors: ProctorSummary[] }) {
             initial={open}
             mode="staff"
             headingLevel={3}
+            focusOnOpen
             back={
               <Button
                 variant="ghost"
@@ -270,16 +350,20 @@ function ProctorLens({ proctors }: { proctors: ProctorSummary[] }) {
         </div>
       )}
 
-      {proctor && rows && !open && (
-        <div ref={listTop} tabIndex={-1} className="space-y-4 outline-none">
-          <FileLabel parts={[proctor.name, proctor.email]} />
-          <ProctorMentees
-            key={proctor.id}
-            initial={rows}
-            headingLevel={3}
-            load={(f: MenteeFilter | null) => staffProctorView(proctor.id, f)}
-            onOpen={(id) => void openMentee(id)}
-          />
+      {proctor && rows && (
+        // Hidden, not unmounted, while a mentee is open: the filter survives Back.
+        <div ref={listTop} tabIndex={-1} hidden={open !== null} className="space-y-6 outline-none">
+          <div className="space-y-4">
+            <FileLabel parts={[proctor.name, proctor.email]} />
+            <ProctorMentees
+              key={proctor.id}
+              initial={rows}
+              headingLevel={3}
+              load={(f: MenteeFilter | null) => staffProctorView(proctor.id, f)}
+              onOpen={(id) => void openMentee(id)}
+            />
+          </div>
+          <ProctorBlocks key={proctor.id} proctorId={proctor.id} />
         </div>
       )}
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GapRadar } from "@/components/GapRadar";
 import { signedInNote } from "@/components/ProctorMentees";
 import { Roadmap } from "@/components/Roadmap";
@@ -47,6 +47,7 @@ export function ProctorMenteeDetail({
   expectShared = false,
   headingLevel = 1,
   back,
+  focusOnOpen = false,
 }: {
   initial: MenteeDetail;
   mode: "proctor" | "staff";
@@ -54,6 +55,8 @@ export function ProctorMenteeDetail({
   headingLevel?: 1 | 3;
   /** Staff: the way back to the list (proctors get a link to /proctor). */
   back?: ReactNode;
+  /** Move focus to the name when shown (staff open it in place of the list). */
+  focusOnOpen?: boolean;
 }) {
   const [detail, setDetail] = useState(initial);
   const [stopped, setStopped] = useState(expectShared && !initial.row.shared);
@@ -67,6 +70,10 @@ export function ProctorMenteeDetail({
   const note = signedInNote(row);
   const H = headingLevel === 1 ? "h1" : "h3";
   const sub = headingLevel === 1 ? 2 : 4;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusOnOpen) headingRef.current?.focus();
+  }, [focusOnOpen]);
 
   async function onDiscussed() {
     setBusy(true);
@@ -109,10 +116,12 @@ export function ProctorMenteeDetail({
     <header className="min-w-0 space-y-3">
       <FileLabel parts={["Mentee", `Batch ${row.batch_year ?? "—"}`]} />
       <H
+        ref={headingRef}
+        tabIndex={focusOnOpen ? -1 : undefined}
         className={
           headingLevel === 1
             ? "break-words font-display text-4xl font-extrabold leading-[0.95] tracking-[-0.02em] text-ink sm:text-6xl"
-            : "break-words font-display text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-ink"
+            : "break-words font-display text-3xl font-bold leading-[0.95] tracking-[-0.02em] text-ink outline-none"
         }
       >
         {row.mentee_name}
@@ -217,10 +226,11 @@ export function ProctorMenteeDetail({
           <Card
             label={
               <FileLabel
-                parts={[
-                  "Aiming for",
-                  radar?.cohort_size != null ? `N=${radar.cohort_size}` : "N<5",
-                ]}
+                parts={
+                  row.target_role_name
+                    ? ["Aiming for", radar?.cohort_size != null ? `N=${radar.cohort_size}` : "N<5"]
+                    : ["Aiming for"]
+                }
               />
             }
             className="space-y-2"

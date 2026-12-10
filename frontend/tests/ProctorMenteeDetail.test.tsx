@@ -210,4 +210,22 @@ describe("ProctorMenteeDetail", () => {
     expect(screen.getByText("Target has too few seniors yet")).toBeInTheDocument();
     expect(screen.queryByText(/Fewer than 5/)).toBeNull();
   });
+
+  it("shows the cohort size only when a target is set", () => {
+    const { unmount } = render(<ProctorMenteeDetail initial={detail} mode="proctor" />);
+    expect(screen.getByText(/Aiming for · N=10/i)).toBeInTheDocument();
+    unmount();
+    render(
+      <ProctorMenteeDetail
+        initial={{
+          ...detail,
+          row: { ...detail.row, target_role_name: null, top_gaps: [] },
+          radar: { ...detail.radar!, target_role_key: null, target_role_name: null, cohort_size: null, items: [] },
+        }}
+        mode="proctor"
+      />,
+    );
+    expect(screen.getByText("No target yet")).toBeInTheDocument();
+    expect(screen.queryByText(/N[=<]/)).toBeNull();
+  });
 });
