@@ -2,7 +2,8 @@
 
 Parsing reuses the Phase 4 helpers (cell cleanup, CSV/xlsx readers, row caps).
 Preview and commit share one planning pass; preview never writes, commit replaces
-the branch's proctor rows in one transaction and skips rows that have errors.
+the branch's proctor rows in one transaction and refuses (writes nothing) while any
+row has errors.
 """
 
 from dataclasses import asdict, dataclass, field
