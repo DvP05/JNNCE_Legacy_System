@@ -1,7 +1,7 @@
 import { Stat } from "@/components/ui/Stat";
 import type { PilotStats as Stats } from "@/lib/api";
 
-/** The pilot at a glance: ten counts, no names. Server-rendered; no client JS. */
+/** The pilot at a glance: thirteen counts, no names. Server-rendered; no client JS. */
 export function PilotStats({ stats }: { stats: Stats }) {
   const items: [string, number][] = [
     ["Imported", stats.imported],
@@ -14,6 +14,9 @@ export function PilotStats({ stats }: { stats: Stats }) {
     ["Active this week", stats.weekly_active],
     ["Path views (7 days)", stats.views_7d.pathway ?? 0],
     ["Twins searches (7 days)", stats.views_7d.twins ?? 0],
+    ["Students with a target", stats.students_with_target],
+    ["Students sharing", stats.students_sharing],
+    ["Discussions (30 days)", stats.discussions_30d],
   ];
   return (
     <div className="space-y-4">

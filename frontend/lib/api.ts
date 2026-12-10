@@ -634,6 +634,9 @@ export type PilotStats = {
   signups_no_profile: number;
   weekly_active: number;
   views_7d: Record<string, number>;
+  students_with_target: number;
+  students_sharing: number;
+  discussions_30d: number;
 };
 
 // ---------------------------------------------------------------- my path (students)
