@@ -353,3 +353,84 @@ def test_member_gets_403_on_staff_routes(session, make_member_client):
 
 def test_me_is_proctor_false_for_plain_member(member_client):
     assert member_client.get("/api/me").json()["is_proctor"] is False
+
+
+def test_department_usn_wins_over_typed_collision(session, make_member_client):
+    """B types X first (not sharing); A later gets department USN X, claims and shares."""
+    w = _world(session)
+    typer = make_person(session, w["b"], "Typer Account", batch_year=YEAR + 1)
+    session.add(StudentUsn(person_id=typer.id, branch_id=w["b"].id, usn="4JN22CS002"))
+    session.commit()
+    attach_account(session, typer, "typer@example.com")
+    holder = make_person(session, w["b"], "Holder Account", batch_year=YEAR + 1)
+    session.add(PersonContact(person_id=holder.id, branch_id=w["b"].id, usn="4JN22CS002",
+                              email="h@x.com"))
+    session.commit()
+    assert typer.id < holder.id  # lowest-id-wins would wrongly pick the typer
+    holder_c = attach_account(session, holder, "holder@example.com")
+    assert holder_c.put("/api/me/share", json={"sharing": True}).json()["usn_source"] == "department"
+    mentee = _mentee(session, "4JN22CS002")
+    assert matched_person(session, mentee).id == holder.id
+    rao = make_member_client("rao@example.com")
+    row = _rows(rao)["Nopers Sheet"]
+    assert row["shared"] is True and row["display_name"] == "Holder Account"
+    assert rao.post(f"/api/proctor/mentees/{mentee.id}/not-mine").status_code == 204
+    with Session(test_engine) as other:
+        assert other.query(ProctorBlock).filter_by(
+            proctor_id=w["a"].id, person_id=holder.id
+        ).count() == 1
+    # Department still wins: blocking the holder never falls back to the typer.
+    assert matched_person(session, _mentee(session, "4JN22CS002")) is None
+    assert _rows(rao)["Nopers Sheet"]["shared"] is False
+
+
+def test_typed_usn_still_matches_without_department_holder(session):
+    w = _world(session)
+    assert matched_person(session, _mentee(session, "4JN22CS001")).id == w["stu"].id
+
+
+def test_concurrent_not_mine_duplicate_block_is_204(session, make_member_client, monkeypatch):
+    w = _world(session)
+    rao = make_member_client("rao@example.com")
+    mid = _mentee(session, "4JN22CS001").id
+    import app.proctor.routes as routes
+
+    real = routes.sharing_person
+    # Simulate a racing request: the match was read before the other request's block landed.
+    stu = w["stu"]
+    monkeypatch.setattr(routes, "sharing_person", lambda s, m: stu)
+    with Session(test_engine) as other:
+        other.add(ProctorBlock(proctor_id=w["a"].id, person_id=stu.id))
+        other.commit()
+    assert rao.post(f"/api/proctor/mentees/{mid}/not-mine").status_code == 204
+    monkeypatch.setattr(routes, "sharing_person", real)
+    with Session(test_engine) as other:
+        assert other.query(ProctorBlock).count() == 1
+
+
+def test_proctor_email_matched_case_insensitively(session, make_member_client):
+    w = _world(session)
+    w["a"].email = "Rao@Example.COM"
+    session.commit()
+    c = make_member_client("rao@example.com")
+    assert set(_rows(c)) == {"Stu Sheet", "Nopers Sheet", "Quiet Sheet"}
+    assert c.get("/api/me").json()["is_proctor"] is True
+
+
+def test_staff_proctor_routes_scoped_to_cse(session, make_member_client, monkeypatch):
+    w = _world(session)
+    from tests.test_pathway_service import make_branch
+
+    ece = make_branch(session, "ECE")
+    ep = Proctor(branch_id=ece.id, email="ece@example.com", name="Dr ECE")
+    session.add(ep)
+    session.flush()
+    session.add(ProctorMentee(proctor_id=ep.id, branch_id=ece.id, usn="4JN22EC001",
+                              mentee_name="Ece Sheet"))
+    session.commit()
+    eid = session.query(ProctorMentee).filter_by(usn="4JN22EC001").one().id
+    staff = _staff(make_member_client, monkeypatch)
+    assert {p["id"] for p in staff.get("/api/staff/proctors").json()} == {w["a"].id, w["bp"].id}
+    assert staff.get(f"/api/staff/proctors/{ep.id}/view").status_code == 404
+    assert staff.get(f"/api/staff/proctors/{ep.id}/mentees/{eid}").status_code == 404
+    assert make_member_client("ece@example.com").get("/api/proctor/mentees").status_code == 404

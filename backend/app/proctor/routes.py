@@ -3,11 +3,13 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.deps import current_staff
 from app.db import get_session
-from app.models import Account, Proctor, ProctorBlock, ProctorMentee
+from app.models import Account, Branch, Proctor, ProctorBlock, ProctorMentee
+from app.proctor.matching import BRANCH
 from app.proctor.matching import current_proctor
 from app.proctor.views import (
     MenteeDetail,
@@ -75,7 +77,13 @@ def not_mine(
     if person is None:
         raise HTTPException(status_code=409, detail=NO_LINK)
     session.add(ProctorBlock(proctor_id=proctor.id, person_id=person.id))
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        # A concurrent "Not my mentee" already wrote this block; the outcome is the same.
+        session.rollback()
+        if session.get(ProctorBlock, (proctor.id, person.id)) is None:
+            raise
     return Response(status_code=204)
 
 
@@ -86,8 +94,12 @@ class ProctorSummary(BaseModel):
     mentees: int
 
 
+def _cse_proctors():
+    return select(Proctor).join(Branch, Branch.id == Proctor.branch_id).where(Branch.code == BRANCH)
+
+
 def _proctor_or_404(session: Session, proctor_id: int) -> Proctor:
-    proctor = session.get(Proctor, proctor_id)
+    proctor = session.scalar(_cse_proctors().where(Proctor.id == proctor_id))
     if proctor is None:
         raise HTTPException(status_code=404, detail="Proctor not found.")
     return proctor
@@ -100,6 +112,8 @@ def staff_proctors(
 ) -> list[ProctorSummary]:
     rows = session.execute(
         select(Proctor, func.count(ProctorMentee.id))
+        .join(Branch, Branch.id == Proctor.branch_id)
+        .where(Branch.code == BRANCH)
         .outerjoin(ProctorMentee, ProctorMentee.proctor_id == Proctor.id)
         .group_by(Proctor.id)
         .order_by(Proctor.name, Proctor.id)
@@ -136,6 +150,7 @@ def staff_clear_block(
     _: Account = Depends(current_staff),
     session: Session = Depends(get_session),
 ) -> Response:
+    _proctor_or_404(session, proctor_id)
     block = session.get(ProctorBlock, (proctor_id, person_id))
     if block is None:
         raise HTTPException(status_code=404, detail="Block not found.")

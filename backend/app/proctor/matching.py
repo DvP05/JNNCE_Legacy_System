@@ -1,7 +1,7 @@
 """Who a proctor is, and which student account (if any) stands behind a sheet row."""
 
 from fastapi import Depends, HTTPException
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.auth.deps import current_account
@@ -26,7 +26,7 @@ def proctor_for_email(session: Session, email: str) -> Proctor | None:
     return session.scalar(
         select(Proctor)
         .join(Branch, Branch.id == Proctor.branch_id)
-        .where(Branch.code == BRANCH, Proctor.email == normalize_email(email))
+        .where(Branch.code == BRANCH, func.lower(Proctor.email) == normalize_email(email))
         .order_by(Proctor.id)
         .limit(1)
     )
@@ -43,17 +43,33 @@ def current_proctor(
 
 
 def matched_person(session: Session, mentee: ProctorMentee) -> Person | None:
-    """The signed-up student whose USN is on this sheet row and who isn't blocked for it."""
+    """The signed-up student whose USN is on this sheet row and who isn't blocked for it.
+
+    Department data wins (ruling 7a.10): if anyone in the branch holds the USN through
+    ``person_contact``, only that person can match; people who merely typed it never do.
+    """
+    dept_id = session.scalar(
+        select(PersonContact.person_id).where(
+            PersonContact.branch_id == mentee.branch_id, PersonContact.usn == mentee.usn
+        )
+    )
+    if dept_id is not None:
+        ids = [dept_id]
+    else:
+        ids = list(
+            session.scalars(
+                select(StudentUsn.person_id).where(
+                    StudentUsn.branch_id == mentee.branch_id, StudentUsn.usn == mentee.usn
+                )
+            )
+        )
+    if not ids:
+        return None
     candidates = session.scalars(
         select(Person)
-        .outerjoin(PersonContact, PersonContact.person_id == Person.id)
-        .outerjoin(StudentUsn, StudentUsn.person_id == Person.id)
         .where(
+            Person.id.in_(ids),
             Person.branch_id == mentee.branch_id,
-            or_(
-                (PersonContact.branch_id == mentee.branch_id) & (PersonContact.usn == mentee.usn),
-                (StudentUsn.branch_id == mentee.branch_id) & (StudentUsn.usn == mentee.usn),
-            ),
             exists().where(Account.person_id == Person.id),
             ~exists().where(
                 ProctorBlock.proctor_id == mentee.proctor_id,
@@ -61,10 +77,9 @@ def matched_person(session: Session, mentee: ProctorMentee) -> Person | None:
             ),
         )
         .order_by(Person.id)
-        .distinct()
     ).all()
     for person in candidates:
-        # The department USN wins over a typed one, so re-check the effective USN.
+        # A typer with their own (different) department USN is matched by that one instead.
         if student_usn_for(session, person.id) == mentee.usn and is_student(person):
             return person
     return None
