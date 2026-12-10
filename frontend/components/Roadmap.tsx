@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
@@ -57,7 +57,7 @@ function Arrow({ up }: { up: boolean }) {
   );
 }
 
-/** Planned / Doing / Done as one segmented radio group (each segment ≥44px tall). */
+/** Planned / Doing / Done as one segmented radio group; each segment is a 44px tap target. */
 function StatusControl({
   step,
   disabled,
@@ -83,7 +83,7 @@ function StatusControl({
             />
             <span
               className={cn(
-                "flex min-h-10 min-w-[4.5rem] items-center justify-center rounded-[4px] px-3 text-sm font-medium text-ink-muted",
+                "flex min-h-11 min-w-[4.5rem] items-center justify-center rounded-[4px] px-3 text-sm font-medium text-ink-muted",
                 "transition-colors duration-150 motion-reduce:transition-none",
                 "peer-checked:bg-card peer-checked:text-ink peer-checked:shadow-sm",
                 "peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-ring",
@@ -115,39 +115,65 @@ export function Roadmap({
 }) {
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState<Record<number, string>>({});
-  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [armed, setArmed] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
 
-  const locked = pending || busy;
+  // Changes run one at a time, in the order they were asked for, against the
+  // newest steps. Nothing is disabled while one runs: blurring a note starts a
+  // save on mousedown, and the click that caused the blur must still land.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const inFlight = useRef(0);
+  const current = useRef(steps);
+  current.current = steps;
+  const commit = (next: RoadmapStep[]) => {
+    current.current = next;
+    onStepsChange(next);
+  };
+
   const done = steps.filter((s) => s.status === "done").length;
   const noteOf = (s: RoadmapStep) => notes[s.id] ?? s.note ?? "";
 
-  async function run(fn: () => Promise<void>, fallback: string) {
-    setBusy(true);
-    setError(null);
-    setSaved("");
-    try {
-      await fn();
-    } catch (e) {
-      setError(errorMessage(e, fallback));
-    } finally {
-      setBusy(false);
-    }
+  function run(fn: () => Promise<void>, fallback: string): Promise<void> {
+    const start = async () => {
+      setError(null);
+      setSaved("");
+      try {
+        await fn();
+      } catch (e) {
+        setError(errorMessage(e, fallback));
+      } finally {
+        inFlight.current -= 1;
+      }
+    };
+    // Idle: start now (the request goes out with the click). Busy: wait in line.
+    const next = inFlight.current === 0 ? start() : queue.current.then(start);
+    inFlight.current += 1;
+    queue.current = next;
+    return next;
   }
 
-  const replace = (next: RoadmapStep) => steps.map((s) => (s.id === next.id ? next : s));
+  const replace = (next: RoadmapStep) => current.current.map((s) => (s.id === next.id ? next : s));
 
   function onStatus(step: RoadmapStep, status: StepStatus) {
     run(async () => {
-      onStepsChange(replace(await updateRoadmapStep(step.id, { status })));
+      commit(replace(await updateRoadmapStep(step.id, { status })));
     }, "Couldn't change the status — try again.");
   }
 
   function onMove(step: RoadmapStep, direction: "up" | "down") {
     run(async () => {
-      onStepsChange(await moveRoadmapStep(step.id, direction));
+      commit(await moveRoadmapStep(step.id, direction));
+      // Reordering moves the row's DOM nodes, which drops focus: put it back on
+      // the same button, or its twin if this one is now at an edge.
+      requestAnimationFrame(() => {
+        const same = document.getElementById(`move-${step.id}-${direction}`) as HTMLButtonElement | null;
+        const other = document.getElementById(
+          `move-${step.id}-${direction === "up" ? "down" : "up"}`,
+        ) as HTMLButtonElement | null;
+        (same && !same.disabled ? same : other)?.focus();
+      });
     }, "Couldn't move this step — try again.");
   }
 
@@ -155,8 +181,7 @@ export function Roadmap({
     const value = noteOf(step).trim();
     if (value === (step.note ?? "")) return;
     run(async () => {
-      const next = await updateRoadmapStep(step.id, { note: value || null });
-      onStepsChange(replace(next));
+      commit(replace(await updateRoadmapStep(step.id, { note: value || null })));
       setNotes((n) => {
         const rest = { ...n };
         delete rest[step.id];
@@ -170,19 +195,20 @@ export function Roadmap({
     setArmed(null);
     run(async () => {
       await deleteRoadmapStep(step.id);
-      onStepsChange(steps.filter((s) => s.id !== step.id));
+      commit(current.current.filter((s) => s.id !== step.id));
     }, "Couldn't delete this step — try again.");
   }
 
   function onAdd(e: FormEvent) {
     e.preventDefault();
     const t = title.trim();
-    if (!t || locked) return;
+    if (!t || pending || adding) return;
+    setAdding(true);
     run(async () => {
       const step = await addRoadmapStep({ title: t });
-      onStepsChange([...steps, step]);
+      commit([...current.current, step]);
       setTitle("");
-    }, "Couldn't add this step — try again.");
+    }, "Couldn't add this step — try again.").finally(() => setAdding(false));
   }
 
   return (
@@ -205,12 +231,13 @@ export function Roadmap({
                   </h4>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusControl step={s} disabled={locked} onChange={(v) => onStatus(s, v)} />
+                  <StatusControl step={s} disabled={pending} onChange={(v) => onStatus(s, v)} />
                   <div className="flex items-center gap-2 sm:ml-auto">
                     <button
                       type="button"
                       className={iconButton}
-                      disabled={locked || i === 0}
+                      id={`move-${s.id}-up`}
+                      disabled={pending || i === 0}
                       onClick={() => onMove(s, "up")}
                       aria-label={`Move ${s.title} up`}
                       title="Move up"
@@ -220,7 +247,8 @@ export function Roadmap({
                     <button
                       type="button"
                       className={iconButton}
-                      disabled={locked || i === steps.length - 1}
+                      id={`move-${s.id}-down`}
+                      disabled={pending || i === steps.length - 1}
                       onClick={() => onMove(s, "down")}
                       aria-label={`Move ${s.title} down`}
                       title="Move down"
@@ -230,7 +258,7 @@ export function Roadmap({
                     <InlineConfirm
                       subject={s.title}
                       armed={armed === s.id}
-                      disabled={locked}
+                      disabled={pending}
                       onArm={() => setArmed(s.id)}
                       onCancel={() => setArmed(null)}
                       onConfirm={() => onDelete(s)}
@@ -282,7 +310,7 @@ export function Roadmap({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
-        <Button type="submit" disabled={locked || title.trim() === ""} className="w-full sm:w-auto">
+        <Button type="submit" disabled={pending || adding || title.trim() === ""} className="w-full sm:w-auto">
           Add step
         </Button>
       </form>

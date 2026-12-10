@@ -65,9 +65,15 @@ function TargetPicker({
     setError(null);
     try {
       await setTarget(hit.key);
-      onPicked(await getMyPath());
     } catch (e) {
       setError(errorMessage(e, "Couldn't set your target — try again."));
+      setBusy(false);
+      return;
+    }
+    try {
+      onPicked(await getMyPath());
+    } catch {
+      setError(`${hit.name} is saved as your target. Refresh the page to see what seniors had.`);
     } finally {
       setBusy(false);
     }
@@ -187,6 +193,7 @@ export function MyPath({
             pending={pending}
             roadmapIds={steps.map((s) => s.entity_id)}
             onAdded={(step) => setSteps((s) => [...s, step])}
+            onRoadmapRefreshed={setSteps}
           />
         </Block>
       )}

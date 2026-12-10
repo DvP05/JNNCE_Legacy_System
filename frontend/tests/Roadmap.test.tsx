@@ -132,6 +132,59 @@ describe("Roadmap", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
+  it("keeps the click that blurred an edited note (status, move, delete all land)", async () => {
+    let finishNote!: (v: RoadmapStep) => void;
+    vi.mocked(updateRoadmapStep)
+      .mockImplementationOnce(() => new Promise((r) => (finishNote = r)))
+      .mockResolvedValueOnce({ ...A, note: "Week 3", status: "doing" });
+    vi.mocked(moveRoadmapStep).mockResolvedValue([{ ...B, position: 0 }, { ...A, note: "Week 3", status: "doing", position: 1 }]);
+    render(<Harness initial={[A, B]} />);
+    const row = rowOf("Learn SQL");
+    const note = within(row).getByRole("textbox", { name: "Note for Learn SQL" });
+    fireEvent.change(note, { target: { value: "Week 3" } });
+    fireEvent.blur(note); // the save is now in flight
+    const doing = within(row).getByRole("radio", { name: "Doing" });
+    const down = within(row).getByRole("button", { name: "Move Learn SQL down" });
+    const del = within(row).getByRole("button", { name: "Delete Learn SQL" });
+    expect(doing).toBeEnabled();
+    expect(down).toBeEnabled();
+    expect(del).toBeEnabled();
+    fireEvent.click(doing);
+    fireEvent.click(down);
+    fireEvent.click(del);
+    expect(screen.getByRole("button", { name: "Confirm delete Learn SQL" })).toBeInTheDocument();
+    finishNote({ ...A, note: "Week 3" });
+    await vi.waitFor(() => expect(moveRoadmapStep).toHaveBeenCalledWith(1, "down"));
+    expect(vi.mocked(updateRoadmapStep).mock.calls).toEqual([
+      [1, { note: "Week 3" }],
+      [1, { status: "doing" }],
+    ]);
+  });
+
+  it("disables only the down button on the last step", () => {
+    render(<Harness initial={[A, B]} />);
+    const last = rowOf("Build a portfolio site");
+    expect(within(last).getByRole("button", { name: "Move Build a portfolio site down" })).toBeDisabled();
+    expect(within(last).getByRole("button", { name: "Move Build a portfolio site up" })).toBeEnabled();
+  });
+
+  it("gives each status segment a 44px tap target", () => {
+    render(<Harness initial={[A]} />);
+    const seg = within(rowOf("Learn SQL")).getByText("Doing");
+    expect(seg.className).toContain("min-h-11");
+  });
+
+  it("keeps focus on the move button after the step moves", async () => {
+    vi.mocked(moveRoadmapStep).mockResolvedValue([{ ...B, position: 0 }, { ...A, position: 1 }]);
+    render(<Harness initial={[A, B, step(3, "Third")]} />);
+    const down = screen.getByRole("button", { name: "Move Learn SQL down" });
+    down.focus();
+    fireEvent.click(down);
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Learn SQL down" })),
+    );
+  });
+
   it("disables every control while a claim is pending", () => {
     render(<Harness initial={[A, B]} pending />);
     const row = rowOf("Learn SQL");

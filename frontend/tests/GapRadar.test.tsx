@@ -6,7 +6,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
-  return { ...actual, addRoadmapStep: vi.fn(), setTarget: vi.fn(), getMyPath: vi.fn() };
+  return { ...actual, addRoadmapStep: vi.fn(), setTarget: vi.fn(), getMyPath: vi.fn(), listRoadmap: vi.fn() };
 });
 
 import { GapRadar } from "@/components/GapRadar";
@@ -16,6 +16,8 @@ import { PENDING_LOCKED } from "@/components/ClaimPendingNotice";
 import {
   ApiError,
   addRoadmapStep,
+  getMyPath,
+  listRoadmap,
   setTarget,
   type GapItem,
   type GapRadarResult,
@@ -113,6 +115,25 @@ describe("GapRadar", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
+  it("treats 409 Already in your roadmap as added, not as an error", async () => {
+    vi.mocked(addRoadmapStep).mockRejectedValue(new ApiError(409, "Already in your roadmap."));
+    render(<GapRadar radar={radar} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add to my roadmap: Python" }));
+    expect(await screen.findByRole("button", { name: "In your roadmap: Python" })).toBeDisabled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("refreshes the parent's roadmap after a 409", async () => {
+    const steps = [{ id: 4, title: "Python", entity_id: 4, kind: "skill", status: "planned" as const, note: null, position: 0, done_at: null }];
+    vi.mocked(addRoadmapStep).mockRejectedValue(new ApiError(409, "Already in your roadmap."));
+    vi.mocked(listRoadmap).mockResolvedValue(steps);
+    const onRoadmapRefreshed = vi.fn();
+    render(<GapRadar radar={radar} roadmapIds={[]} onRoadmapRefreshed={onRoadmapRefreshed} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add to my roadmap: Python" }));
+    await vi.waitFor(() => expect(onRoadmapRefreshed).toHaveBeenCalledWith(steps));
+    expect(screen.getByRole("button", { name: "In your roadmap: Python" })).toBeDisabled();
+  });
+
   it("renders the notice when the radar is unavailable", () => {
     const notice = "Fewer than 5 seniors have reached this role yet — pick a broader role or check back later.";
     render(
@@ -161,6 +182,31 @@ describe("MyPath", () => {
     expect(screen.getByRole("button", { name: "Change target" })).toBeDisabled();
     expect(screen.getByRole("switch", { name: "Share with my proctor" })).toBeDisabled();
     expect(screen.getByRole("textbox", { name: "Add your own step" })).toBeDisabled();
+  });
+});
+
+describe("MyPath target picker", () => {
+  it("says the target was saved when only the refresh fails", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(setTarget).mockResolvedValue(undefined);
+    vi.mocked(getMyPath).mockRejectedValue(new ApiError(500, "boom"));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify([{ key: "data-analyst", name: "Data Analyst", people: 13 }]), { status: 200 }),
+    );
+    render(
+      <MyPath
+        radar={{ ...radar, target_role_key: null, target_role_name: null, available: false, items: [] }}
+        steps={[]}
+        share={share}
+      />,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Your target role" }), { target: { value: "data" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Data Analyst/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Data Analyst is saved as your target. Refresh the page to see what seniors had.",
+    );
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 });
 

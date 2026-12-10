@@ -30,7 +30,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
-export type AutocompleteProps = {
+type AutocompleteBase = {
   label: ReactNode;
   /**
    * Names the listbox. Deliberately not derived from the label, so a lookup by
@@ -45,13 +45,6 @@ export type AutocompleteProps = {
   placeholder?: string;
   required?: boolean;
   autoFocus?: boolean;
-  /** The safe-vocabulary kinds to suggest. */
-  kinds?: readonly SearchKind[];
-  /**
-   * Where suggestions come from instead of /api/search (e.g. a fixed list,
-   * filtered locally). Same debounce, minimum length and abort rules.
-   */
-  source?: (q: string, signal: AbortSignal) => Promise<SearchHit[]>;
   limit?: number;
   value: string;
   onValueChange: (value: string) => void;
@@ -68,6 +61,24 @@ export type AutocompleteProps = {
   /** Drawn inside the input box (the header's search magnifier). */
   adornment?: ReactNode;
 };
+
+/** Suggestions come from /api/search (`kinds`) or from a `source` — exactly one. */
+export type AutocompleteProps = AutocompleteBase &
+  (
+    | {
+        /** The safe-vocabulary kinds to suggest from /api/search. */
+        kinds: readonly SearchKind[];
+        source?: never;
+      }
+    | {
+        kinds?: never;
+        /**
+         * Where suggestions come from instead of /api/search (e.g. a fixed list,
+         * filtered locally). Same debounce, minimum length and abort rules.
+         */
+        source: (q: string, signal: AbortSignal) => Promise<SearchHit[]>;
+      }
+  );
 
 /**
  * A WAI-ARIA combobox (list autocomplete, no automatic selection) over

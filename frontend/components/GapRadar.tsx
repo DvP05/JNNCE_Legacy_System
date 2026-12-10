@@ -6,13 +6,17 @@ import { Card } from "@/components/ui/Card";
 import { CheckMark } from "@/components/ui/CheckMark";
 import { FormError } from "@/components/ui/FormError";
 import {
+  ApiError,
   addRoadmapStep,
   errorMessage,
+  listRoadmap,
   type GapItem,
   type GapList,
   type GapRadarResult,
   type RoadmapStep,
 } from "@/lib/api";
+
+const ALREADY = "Already in your roadmap.";
 
 /** Rows shown per list before "Show all". */
 const PER_LIST = 5;
@@ -41,15 +45,19 @@ export function GapRadar({
   pending = false,
   roadmapIds,
   onAdded,
+  onRoadmapRefreshed,
 }: {
   radar: GapRadarResult;
   pending?: boolean;
   roadmapIds?: ReadonlyArray<number | null>;
   onAdded?: (step: RoadmapStep) => void;
+  /** After a 409 (added elsewhere, e.g. another tab): the roadmap as the server has it. */
+  onRoadmapRefreshed?: (steps: RoadmapStep[]) => void;
 }) {
   const [added, setAdded] = useState<ReadonlySet<number>>(new Set());
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [alreadyThere, setAlreadyThere] = useState<ReadonlySet<number>>(new Set());
   const [open, setOpen] = useState<ReadonlySet<GapList>>(new Set());
 
   if (!radar.available) {
@@ -62,7 +70,9 @@ export function GapRadar({
 
   const role = radar.target_role_name ?? "this role";
   const inRoadmap = (i: GapItem) =>
-    roadmapIds ? roadmapIds.includes(i.entity_id) : i.in_roadmap || added.has(i.entity_id);
+    roadmapIds
+      ? roadmapIds.includes(i.entity_id) || alreadyThere.has(i.entity_id)
+      : i.in_roadmap || added.has(i.entity_id);
 
   async function add(item: GapItem, kind: string) {
     setBusy(item.entity_id);
@@ -72,7 +82,14 @@ export function GapRadar({
       setAdded((s) => new Set(s).add(item.entity_id));
       onAdded?.(step);
     } catch (e) {
-      setError(errorMessage(e, "Couldn't add this — try again."));
+      if (e instanceof ApiError && e.status === 409 && e.detail === ALREADY) {
+        // Already there (another tab, or a double tap): show it as added, not as an error.
+        setAdded((s) => new Set(s).add(item.entity_id));
+        setAlreadyThere((s) => new Set(s).add(item.entity_id));
+        if (onRoadmapRefreshed) await listRoadmap().then(onRoadmapRefreshed, () => {});
+      } else {
+        setError(errorMessage(e, "Couldn't add this — try again."));
+      }
     } finally {
       setBusy(null);
     }
