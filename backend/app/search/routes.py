@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.branch import PILOT_BRANCH_CODE
 from app.db import get_session
 from app.models import EntityKind
 from app.ratelimit import SEARCH_PER_IP, client_ip, rate_limited
@@ -26,7 +27,7 @@ def _kind_list(raw: str | None) -> list[EntityKind]:
 )
 def search(
     q: str = Query(...),
-    branch_code: str = "CSE",
+    branch_code: str = PILOT_BRANCH_CODE,
     kinds: str | None = None,
     limit: int = Query(10, ge=1, le=50),
     session: Session = Depends(get_session),

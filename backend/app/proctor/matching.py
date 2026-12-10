@@ -4,6 +4,7 @@ from fastapi import Depends, HTTPException
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
+from app.branch import PILOT_BRANCH_CODE
 from app.auth.deps import current_account
 from app.auth.tokens import normalize_email
 from app.db import get_session
@@ -19,7 +20,7 @@ from app.models import (
 )
 from app.path.students import is_student, student_usn_for
 
-BRANCH = "CSE"
+BRANCH = PILOT_BRANCH_CODE
 
 
 def proctor_for_email(session: Session, email: str) -> Proctor | None:

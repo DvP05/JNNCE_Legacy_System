@@ -7,6 +7,7 @@ never show a row or percentage the public role page withholds.
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.branch import PILOT_BRANCH_CODE
 from app.models import (
     Entity,
     EntityKind,
@@ -22,7 +23,7 @@ from app.path.students import PathError
 from app.pathway.schemas import RoleSummary
 from app.pathway.service import list_roles, role_pathway
 
-BRANCH = "CSE"
+BRANCH = PILOT_BRANCH_CODE
 NOTICE = "Fewer than 5 seniors have reached this role yet — pick a broader role or check back later."
 LIST_KINDS = {
     "courses": EntityKind.course,

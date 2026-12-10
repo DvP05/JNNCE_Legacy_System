@@ -79,7 +79,7 @@ def share_state(session: Session, person: Person) -> ShareStateOut:
 def _store_usn(session: Session, person: Person, raw: str) -> None:
     usn = normalize_usn(raw)
     if not is_valid_usn(usn):
-        raise PathError(422, "Not a valid VTU USN (e.g. 4JN19CS001).")
+        raise PathError(422, "Not a valid VTU USN (e.g. 4JN22CD001).")
     taken = session.scalar(
         select(Person.id)
         .outerjoin(PersonContact, PersonContact.person_id == Person.id)

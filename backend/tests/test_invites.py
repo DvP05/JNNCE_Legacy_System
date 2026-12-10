@@ -47,7 +47,7 @@ def _many(session, n: int, start: int = 0) -> list[int]:
         )
         session.add(p)
         session.flush()
-        session.add(PersonContact(person_id=p.id, branch_id=branch.id, usn=f"4JN19CS{i:03d}", email=f"p{i}@example.com"))
+        session.add(PersonContact(person_id=p.id, branch_id=branch.id, usn=f"4JN19CD{i:03d}", email=f"p{i}@example.com"))
         out.append(p.id)
     session.commit()
     return out
@@ -237,7 +237,7 @@ def test_list_route_filters_and_hides_contact(staff_client, session):
     r = staff_client.get("/api/staff/invites", params={"batch_year": 2023, "state": "not_invited"})
     assert r.status_code == 200
     assert len(r.json()) == 3
-    assert "ravi@example.com" not in r.text and "4JN19CS" not in r.text
+    assert "ravi@example.com" not in r.text and "4JN19CD" not in r.text
     assert staff_client.get("/api/staff/invites", params={"batch_year": 1999}).json() == []
     assert staff_client.get("/api/staff/invites", params={"state": "bogus"}).status_code == 422
 
@@ -266,7 +266,7 @@ def test_invite_email_body_exact(staff_client, session):
     assert subject == "Your JNNCE Legacy record is ready to claim"
     assert body == (
         "Hi Ravi K,\n\n"
-        "JNNCE's CSE department has added your record (batch 2023) to JNNCE Legacy, "
+        "JNNCE's CSE (Data Science) department has added your record (batch 2023) to JNNCE Legacy, "
         "where juniors see the paths seniors took.\n\n"
         "Claim it to check the details, fix anything wrong and choose whether your name is shown. "
         "Until you do, you only count in anonymous totals.\n\n"
@@ -427,11 +427,11 @@ def test_wrong_usn_budget_is_per_person_across_links(staff_client, session, make
     assert all(l.expires_at <= tokens.utcnow() for l in _live_links(session, pid))
     user = make_member_client("someone@example.com")
     for t in (t1, t2):
-        r = _confirm(user, t, usn="4JN19CS001")
+        r = _confirm(user, t, usn="4JN22CD001")
         assert r.status_code == 400
     # staff reissue: a fresh link works and the count restarts
     t3 = _shared_link(staff_client, pid)
-    r = _confirm(user, t3, usn="4JN19CS001")
+    r = _confirm(user, t3, usn="4JN22CD001")
     assert r.status_code == 201 and r.json()["status"] == "pending"
 
 

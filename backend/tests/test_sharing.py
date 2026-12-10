@@ -27,7 +27,7 @@ NOT_LISTED = "Your department hasn't listed a proctor for you yet."
 def _world(session):
     b = make_branch(session)
     dept = make_person(session, b, "Dept", batch_year=YEAR + 1)
-    session.add(PersonContact(person_id=dept.id, branch_id=b.id, usn="4JN22CS001", email="d@x.com"))
+    session.add(PersonContact(person_id=dept.id, branch_id=b.id, usn="4JN22CD001", email="d@x.com"))
     selfp = make_person(session, b, "Self", batch_year=YEAR + 1)
     proctor = Proctor(branch_id=b.id, email="p@example.com", name="Dr Rao")
     session.add(proctor)
@@ -55,25 +55,25 @@ def test_self_service_must_give_usn(session):
     r = c.put("/api/me/share", json={"sharing": True})
     assert r.status_code == 422 and r.json()["detail"] == "Enter your USN to share with your proctor."
     r = c.put("/api/me/share", json={"sharing": True, "usn": "nonsense"})
-    assert r.status_code == 422 and r.json()["detail"] == "Not a valid VTU USN (e.g. 4JN19CS001)."
+    assert r.status_code == 422 and r.json()["detail"] == "Not a valid VTU USN (e.g. 4JN22CD001)."
     assert not is_sharing(session, selfp.id)
-    r = c.put("/api/me/share", json={"sharing": True, "usn": " 4jn22 cs002 "})
+    r = c.put("/api/me/share", json={"sharing": True, "usn": " 4jn22 cd002 "})
     assert r.status_code == 200
     body = r.json()
     assert body["usn_known"] and body["usn_source"] == "you" and body["sharing"]
-    assert "4JN22CS002" not in r.text and "4jn22" not in r.text.lower()
-    assert "4JN22CS002" not in c.get("/api/me/share").text
+    assert "4JN22CD002" not in r.text and "4jn22" not in r.text.lower()
+    assert "4JN22CD002" not in c.get("/api/me/share").text
 
 
 def test_usn_conflict(session):
     b, dept, selfp, proctor = _world(session)
     c = attach_account(session, selfp, "self@example.com")
-    r = c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS001"})
+    r = c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CD001"})
     assert r.status_code == 409 and r.json()["detail"] == "This USN is already linked; ask your department."
     other = make_person(session, b, "Other", batch_year=YEAR + 1)
-    session.add(StudentUsn(person_id=other.id, branch_id=b.id, usn="4JN22CS003"))
+    session.add(StudentUsn(person_id=other.id, branch_id=b.id, usn="4JN22CD003"))
     session.commit()
-    r = c.put("/api/me/share", json={"sharing": True, "usn": "4jn22cs003"})
+    r = c.put("/api/me/share", json={"sharing": True, "usn": "4jn22cd003"})
     assert r.status_code == 409
     assert session.query(StudentUsn).filter_by(person_id=selfp.id).count() == 0
     assert not is_sharing(session, selfp.id)
@@ -102,7 +102,7 @@ def test_consent_recorded_withdrawn_and_durable(session):
 
 def test_proctor_name_and_block(session):
     b, dept, selfp, proctor = _world(session)
-    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CS001", mentee_name="Dept"))
+    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CD001", mentee_name="Dept"))
     session.commit()
     c = attach_account(session, dept, "dept@example.com")
     r = c.put("/api/me/share", json={"sharing": True}).json()
@@ -129,7 +129,7 @@ def test_export_includes_path(session):
     out = c.get("/api/me/export").json()
     assert out["target"] is None and out["usn_linked"] is True
     assert [s["title"] for s in out["roadmap"]] == ["A"]
-    assert "4JN22CS001" not in c.get("/api/me/export").text
+    assert "4JN22CD001" not in c.get("/api/me/export").text
 
 
 def _path_rows(session, p, b, proctor):
@@ -152,9 +152,9 @@ def test_self_erase_deletes_typed_usn_without_suppressing_it(session):
     b, dept, selfp, proctor = _world(session)
     pid = selfp.id
     c = attach_account(session, selfp, "self@example.com")
-    c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS009"})
-    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CS009", mentee_name="S"))
-    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CS010", mentee_name="Keep"))
+    c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CD009"})
+    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CD009", mentee_name="S"))
+    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CD010", mentee_name="Keep"))
     _path_rows(session, selfp, b, proctor)
     r = c.request("DELETE", "/api/me", json={"confirm": "self@example.com"})
     assert r.status_code == 204
@@ -163,23 +163,23 @@ def test_self_erase_deletes_typed_usn_without_suppressing_it(session):
         for model in (StudentTarget, RoadmapStep, StudentUsn, ProctorBlock):
             assert other.query(model).filter_by(person_id=pid).count() == 0
         # A typed USN is unverified: the sheet rows stay and nothing is suppressed.
-        assert sorted(m.usn for m in other.query(ProctorMentee).all()) == ["4JN22CS009", "4JN22CS010"]
+        assert sorted(m.usn for m in other.query(ProctorMentee).all()) == ["4JN22CD009", "4JN22CD010"]
         assert other.query(ErasedUsn).count() == 0
 
 
 def test_typed_usn_squatter_erase_cannot_knock_owner_off_sheet(session):
     """B types A's USN (A is on the sheet, A has no person_contact), then B self-erases."""
     b, dept, selfp, proctor = _world(session)
-    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CS050", mentee_name="A"))
+    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CD050", mentee_name="A"))
     session.commit()
     squatter = attach_account(session, selfp, "self@example.com")
-    assert squatter.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS050"}).status_code == 200
+    assert squatter.put("/api/me/share", json={"sharing": True, "usn": "4JN22CD050"}).status_code == 200
     r = squatter.request("DELETE", "/api/me", json={"confirm": "self@example.com"})
     assert r.status_code == 204
     with Session(test_engine) as other:
-        assert other.query(ProctorMentee).filter_by(usn="4JN22CS050").count() == 1
-        assert other.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4JN22CS050")).count() == 0
-        assert other.query(StudentUsn).filter_by(usn="4JN22CS050").count() == 0
+        assert other.query(ProctorMentee).filter_by(usn="4JN22CD050").count() == 1
+        assert other.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4JN22CD050")).count() == 0
+        assert other.query(StudentUsn).filter_by(usn="4JN22CD050").count() == 0
 
 
 def test_staff_erase_removes_path_rows_and_suppresses_department_usn(session):
@@ -187,7 +187,7 @@ def test_staff_erase_removes_path_rows_and_suppresses_department_usn(session):
 
     b, dept, selfp, proctor = _world(session)
     pid = dept.id
-    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CS001", mentee_name="D"))
+    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CD001", mentee_name="D"))
     _path_rows(session, dept, b, proctor)
     erase_imported_person(session, None, pid, "Dept")
     session.commit()
@@ -195,14 +195,14 @@ def test_staff_erase_removes_path_rows_and_suppresses_department_usn(session):
         for model in (StudentTarget, RoadmapStep, ProctorBlock):
             assert other.query(model).filter_by(person_id=pid).count() == 0
         assert other.query(ProctorMentee).count() == 0
-        assert other.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4JN22CS001")).count() == 1
+        assert other.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4JN22CD001")).count() == 1
 
 
 def test_suppress_person_ignores_typed_usn(session):
     from app.pilot.erase import suppress_person
 
     b, dept, selfp, proctor = _world(session)
-    session.add(StudentUsn(person_id=selfp.id, branch_id=b.id, usn="4JN22CS077"))
+    session.add(StudentUsn(person_id=selfp.id, branch_id=b.id, usn="4JN22CD077"))
     session.commit()
     suppress_person(session, selfp.id)
     session.commit()
@@ -233,7 +233,7 @@ def test_withdraw_clears_every_active_sharing_consent(session):
 def test_withdraw_deletes_typed_usn(session):
     b, dept, selfp, proctor = _world(session)
     c = attach_account(session, selfp, "self@example.com")
-    assert c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS020"}).status_code == 200
+    assert c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CD020"}).status_code == 200
     r = c.put("/api/me/share", json={"sharing": False})
     assert r.status_code == 200
     assert r.json() == {
@@ -252,19 +252,19 @@ def test_withdraw_keeps_department_usn(session):
     r = c.put("/api/me/share", json={"sharing": False}).json()
     assert r["usn_known"] is True and r["usn_source"] == "department"
     with Session(test_engine) as other:
-        assert other.query(PersonContact).filter_by(person_id=dept.id, usn="4JN22CS001").count() == 1
+        assert other.query(PersonContact).filter_by(person_id=dept.id, usn="4JN22CD001").count() == 1
     assert c.put("/api/me/share", json={"sharing": True}).status_code == 200
 
 
 def test_squatter_withdraw_frees_usn_for_real_student(session):
     b, dept, selfp, proctor = _world(session)
-    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CS060", mentee_name="Real"))
+    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CD060", mentee_name="Real"))
     real = make_person(session, b, "Real", batch_year=YEAR + 1)
     session.commit()
     squatter = attach_account(session, selfp, "self@example.com")
     real_c = attach_account(session, real, "real@example.com")
-    assert squatter.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS060"}).status_code == 200
-    assert real_c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS060"}).status_code == 409
+    assert squatter.put("/api/me/share", json={"sharing": True, "usn": "4JN22CD060"}).status_code == 200
+    assert real_c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CD060"}).status_code == 409
     assert squatter.put("/api/me/share", json={"sharing": False}).status_code == 200
-    r = real_c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS060"})
+    r = real_c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CD060"})
     assert r.status_code == 200 and r.json()["proctor_name"] == "Dr Rao"

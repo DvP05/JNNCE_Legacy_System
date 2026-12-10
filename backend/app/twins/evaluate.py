@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.branch import PILOT_BRANCH_CODE
 from app.models import OUTCOME_KINDS, Branch, Entity, Event, EventSkill, Person
 from app.privacy import counted_person
 from app.twins.service import resolve_items, latest_outcome_label, rank_candidates
@@ -118,7 +119,7 @@ def evaluate_twins(session: Session, branch_code: str, semester: int, k: int = 5
 def main() -> None:
     ap = argparse.ArgumentParser(description="Leave-one-out evaluation of Path Twins")
     ap.add_argument("--semester", type=int, required=True)
-    ap.add_argument("--branch", default="CSE")
+    ap.add_argument("--branch", default=PILOT_BRANCH_CODE)
     ap.add_argument("--k", type=int, default=5)
     a = ap.parse_args()
     from app.db import SessionLocal

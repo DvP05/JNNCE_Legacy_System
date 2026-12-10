@@ -27,7 +27,7 @@ const person = {
   id: 1, display_name: "Asha Rao", batch_year: 2023, branch_code: "CSE",
   visibility: "aggregate_only" as const,
 };
-const USN_HINT = "As on your VTU marks card, e.g. 4JN19CS001";
+const USN_HINT = "As on your VTU marks card, e.g. 4JN22CD001";
 
 function consent() {
   fireEvent.click(screen.getByLabelText(REQUIRED_CONSENT));
@@ -149,18 +149,18 @@ describe("ClaimForm", () => {
       consent();
       const submit = screen.getByRole("button", { name: "Claim this profile" });
       expect(submit).toBeDisabled();
-      fireEvent.change(field, { target: { value: " 4jn19cs001 " } });
+      fireEvent.change(field, { target: { value: " 4jn22cd001 " } });
       expect(submit).toBeEnabled();
     });
 
     it("sends the USN trimmed", async () => {
       await readyUsn();
       vi.mocked(confirmClaim).mockResolvedValue({ status: "claimed", person });
-      fireEvent.change(screen.getByLabelText("Your USN"), { target: { value: " 4jn19cs001 " } });
+      fireEvent.change(screen.getByLabelText("Your USN"), { target: { value: " 4jn22cd001 " } });
       consent();
       fireEvent.click(screen.getByRole("button", { name: "Claim this profile" }));
       await waitFor(() =>
-        expect(confirmClaim).toHaveBeenCalledWith(expect.objectContaining({ usn: "4jn19cs001" })),
+        expect(confirmClaim).toHaveBeenCalledWith(expect.objectContaining({ usn: "4jn22cd001" })),
       );
     });
 
@@ -169,7 +169,7 @@ describe("ClaimForm", () => {
       vi.mocked(confirmClaim).mockRejectedValue(
         new ApiError(422, "That USN doesn't match this record."),
       );
-      fireEvent.change(screen.getByLabelText("Your USN"), { target: { value: "4JN19CS999" } });
+      fireEvent.change(screen.getByLabelText("Your USN"), { target: { value: "4JN19CD999" } });
       consent();
       fireEvent.click(screen.getByRole("button", { name: "Claim this profile" }));
       const msg = await screen.findByText("That USN doesn't match this record.");
@@ -179,14 +179,14 @@ describe("ClaimForm", () => {
       );
       expect(screen.getByLabelText("Your USN")).toBeInvalid();
       expect(msg).toBeInTheDocument();
-      fireEvent.change(screen.getByLabelText("Your USN"), { target: { value: "4JN19CS00" } });
+      fireEvent.change(screen.getByLabelText("Your USN"), { target: { value: "4JN19CD00" } });
       expect(screen.queryByText("That USN doesn't match this record.")).not.toBeInTheDocument();
     });
 
     it("a voided link (400) shows the expired screen", async () => {
       await readyUsn();
       vi.mocked(confirmClaim).mockRejectedValue(new ApiError(400, "link invalid or expired"));
-      fireEvent.change(screen.getByLabelText("Your USN"), { target: { value: "4JN19CS001" } });
+      fireEvent.change(screen.getByLabelText("Your USN"), { target: { value: "4JN22CD001" } });
       consent();
       fireEvent.click(screen.getByRole("button", { name: "Claim this profile" }));
       expect(await screen.findByText(/invalid or has expired/)).toBeInTheDocument();

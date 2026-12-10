@@ -30,7 +30,7 @@ describe("ShareWithProctor", () => {
     fireEvent.click(sw());
     expect(setShare).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Your USN")).toBeInTheDocument();
-    expect(screen.getByText("As on your VTU marks card, e.g. 4JN19CS001")).toBeInTheDocument();
+    expect(screen.getByText("As on your VTU marks card, e.g. 4JN22CD001")).toBeInTheDocument();
   });
 
   it("shares straight away when the USN is known", async () => {
@@ -50,13 +50,13 @@ describe("ShareWithProctor", () => {
     });
     render(<ShareWithProctor initial={off} />);
     fireEvent.click(sw());
-    fireEvent.change(screen.getByLabelText("Your USN"), { target: { value: "4jn24cs001" } });
+    fireEvent.change(screen.getByLabelText("Your USN"), { target: { value: "4jn24cd001" } });
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
-    expect(setShare).toHaveBeenCalledWith(true, "4jn24cs001");
+    expect(setShare).toHaveBeenCalledWith(true, "4jn24cd001");
     expect(await screen.findByText("Your department hasn't listed a proctor for you yet.")).toBeInTheDocument();
     expect(screen.queryByLabelText("Your USN")).toBeNull();
-    expect(screen.queryByDisplayValue("4jn24cs001")).toBeNull();
-    expect(screen.queryByText(/4jn24cs001/i)).toBeNull();
+    expect(screen.queryByDisplayValue("4jn24cd001")).toBeNull();
+    expect(screen.queryByText(/4jn24cd001/i)).toBeNull();
   });
 
   it("shows a USN conflict on the USN field, as the only alert", async () => {
@@ -64,7 +64,7 @@ describe("ShareWithProctor", () => {
     render(<ShareWithProctor initial={off} />);
     fireEvent.click(sw());
     const field = screen.getByLabelText("Your USN");
-    fireEvent.change(field, { target: { value: "4JN24CS002" } });
+    fireEvent.change(field, { target: { value: "4JN24CD002" } });
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("This USN is already linked; ask your department.");
@@ -100,14 +100,14 @@ describe("ShareWithProctor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change USN" }));
     const field = screen.getByLabelText("Your USN");
     expect(field).toHaveValue("");
-    expect(screen.getByText("As on your VTU marks card, e.g. 4JN19CS001")).toBeInTheDocument();
+    expect(screen.getByText("As on your VTU marks card, e.g. 4JN22CD001")).toBeInTheDocument();
     expect(sw()).toBeChecked();
-    fireEvent.change(field, { target: { value: "4jn24cs005" } });
+    fireEvent.change(field, { target: { value: "4jn24cd005" } });
     fireEvent.click(screen.getByRole("button", { name: "Save USN" }));
-    expect(setShare).toHaveBeenCalledWith(true, "4jn24cs005");
+    expect(setShare).toHaveBeenCalledWith(true, "4jn24cd005");
     expect(await screen.findByText("Your proctor: Dr. Rao")).toBeInTheDocument();
     expect(screen.queryByLabelText("Your USN")).toBeNull();
-    expect(screen.queryByText(/4jn24cs005/i)).toBeNull();
+    expect(screen.queryByText(/4jn24cd005/i)).toBeNull();
   });
 
   it("shows a conflict on a changed USN as the only alert, and cancel keeps sharing", async () => {
@@ -118,7 +118,7 @@ describe("ShareWithProctor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save USN" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Enter your USN to share with your proctor.");
     expect(setShare).not.toHaveBeenCalled();
-    fireEvent.change(field, { target: { value: "4JN24CS002" } });
+    fireEvent.change(field, { target: { value: "4JN24CD002" } });
     fireEvent.click(screen.getByRole("button", { name: "Save USN" }));
     await vi.waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("This USN is already linked; ask your department."),

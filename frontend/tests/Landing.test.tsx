@@ -42,7 +42,7 @@ describe("Landing — The Legacy Ledger", () => {
 
   it("shows the hero eyebrow and the two-line headline", async () => {
     await renderHome();
-    expect(screen.getByText("JNNCE · CSE · THE LEGACY LEDGER")).toBeInTheDocument();
+    expect(screen.getByText("JNNCE · CSE (DATA SCIENCE) · THE LEGACY LEDGER")).toBeInTheDocument();
     const h1 = screen.getByRole("heading", { level: 1 });
     expect(h1).toHaveTextContent("Learn from the seniors who walked it.");
     expect(within(h1).getByText("walked it.")).toHaveClass("text-path");

@@ -24,6 +24,7 @@ import type {
   VouchGiven,
 } from "@/lib/api";
 import { getMe, serverFetch } from "@/lib/session";
+import { branchLabel } from "@/lib/branches";
 
 export const dynamic = "force-dynamic";
 
@@ -110,7 +111,7 @@ export default async function MePage() {
         <PendingLinkResume />
         {person ? (
           <PageHeader
-            eyebrow={`Your file · ${person.branch_code} · Batch of ${person.batch_year}`}
+            eyebrow={`Your file · ${branchLabel(person.branch_code)} · Batch of ${person.batch_year}`}
             title={person.display_name}
           />
         ) : (

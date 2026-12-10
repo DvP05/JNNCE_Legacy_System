@@ -39,7 +39,7 @@ NOT_CLAIMABLE = "no longer claimable"
 
 BODY = (
     "Hi {name},\n\n"
-    "JNNCE's CSE department has added your record (batch {batch_year}) to JNNCE Legacy, "
+    "JNNCE's CSE (Data Science) department has added your record (batch {batch_year}) to JNNCE Legacy, "
     "where juniors see the paths seniors took.\n\n"
     "Claim it to check the details, fix anything wrong and choose whether your name is shown. "
     "Until you do, you only count in anonymous totals.\n\n"

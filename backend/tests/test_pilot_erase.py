@@ -63,11 +63,11 @@ def test_staff_erase_removes_person_and_contact_and_suppresses(staff_client, ses
     assert r.status_code == 204
     session.expire_all()
     assert session.get(Person, pid) is None
-    assert session.query(PersonContact).filter_by(usn="4JN19CS001").count() == 0
+    assert session.query(PersonContact).filter_by(usn="4JN22CD001").count() == 0
     assert session.query(Event).filter_by(person_id=pid).count() == 0
     assert session.query(InviteOutbox).filter_by(person_id=pid).count() == 0
     assert session.query(SingleUseLink).filter_by(person_id=pid).count() == 0
-    assert session.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4jn19cs001")).count() == 1
+    assert session.query(ErasedUsn).filter_by(usn_hmac=usn_hmac("4jn22cd001")).count() == 1
     out = commit(staff_client, files(GOOD, GOOD_EVENTS))
     assert out["skipped_erased"] == 1
 
@@ -165,8 +165,8 @@ def test_erased_usn_table_holds_no_plaintext(staff_client, session):
     _erase(staff_client, asha.id, "Asha Rao")
     rows = session.execute(text("SELECT usn_hmac FROM erased_usn")).scalars().all()
     assert len(rows) == 1
-    assert "4JN19CS001" not in rows[0].upper() and len(rows[0]) == 64
-    assert rows[0] == usn_hmac("4JN19CS001")
+    assert "4JN22CD001" not in rows[0].upper() and len(rows[0]) == 64
+    assert rows[0] == usn_hmac("4JN22CD001")
 
 
 def test_suppress_ignores_duplicate(staff_client, session):

@@ -10,6 +10,7 @@ import { Field } from "@/components/ui/Field";
 import { Page } from "@/components/ui/Page";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ApiError, postTwins, type SearchKind, type TwinsResult } from "@/lib/api";
+import { PILOT_BRANCH } from "@/lib/branches";
 
 // What a senior "looked like" at a semester: these kinds, never roles.
 const TAG_KINDS: readonly SearchKind[] = ["course", "skill", "project_domain", "company"];
@@ -59,7 +60,7 @@ export default function TwinsPage() {
     setLoading(true);
     setError(null);
     try {
-      setResult(await postTwins({ branch_code: "CSE", semester, items }));
+      setResult(await postTwins({ branch_code: PILOT_BRANCH.code, semester, items }));
     } catch (err) {
       setResult(null);
       setError(
@@ -75,9 +76,9 @@ export default function TwinsPage() {
   return (
     <Page>
       <PageHeader
-        eyebrow="Path Twins · CSE"
+        eyebrow={`Path Twins · ${PILOT_BRANCH.short}`}
         title="Find my twins"
-        description="Tell us where you are. We find seniors who looked like you at the same point (CSE) and show what they did next."
+        description={`Tell us where you are. We find ${PILOT_BRANCH.short} seniors who looked like you at the same point and show what they did next.`}
       />
 
       <div className="mt-12 grid gap-10 lg:grid-cols-12">

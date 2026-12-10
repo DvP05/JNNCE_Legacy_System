@@ -12,6 +12,7 @@ import { RevealText } from "@/components/ui/RevealText";
 import type { RoleSummary } from "@/lib/api";
 import { getRoles, getTopEntities } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { PILOT_BRANCH } from "@/lib/branches";
 
 const K_MIN = 5;
 const TOP_ROLES = 6;
@@ -92,8 +93,8 @@ function Section({
 
 export default async function Home() {
   const [rolesRes, companiesRes] = await Promise.allSettled([
-    getRoles("CSE"),
-    getTopEntities("CSE", "company", 20),
+    getRoles(PILOT_BRANCH.code),
+    getTopEntities(PILOT_BRANCH.code, "company", 20),
   ]);
   const roles: RoleSummary[] = settled(rolesRes, []).slice(0, TOP_ROLES);
   const companies = settled(companiesRes, [])
@@ -109,7 +110,7 @@ export default async function Home() {
     <>
       <main className="min-w-0 overflow-x-clip">
         <div className={cn(container, "pt-12 sm:pt-20")}>
-          <Eyebrow>JNNCE · CSE · THE LEGACY LEDGER</Eyebrow>
+          <Eyebrow>JNNCE · CSE (DATA SCIENCE) · THE LEGACY LEDGER</Eyebrow>
           <h1 className={cn(display, "mt-6 break-words text-[clamp(2.75rem,6.8vw,5.75rem)]", lead)}>
             <span className="block">Learn from the seniors</span>{" "}
             <span className="block">
@@ -117,7 +118,7 @@ export default async function Home() {
             </span>
           </h1>
           <p className="mt-8 max-w-[52ch] text-lg text-ink-muted">
-            The real routes JNNCE CSE seniors took — electives, projects, internships and first
+            The real routes JNNCE CSE (Data Science) seniors took — electives, projects, internships and first
             roles — kept as an open ledger for the juniors coming after them.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">

@@ -15,6 +15,7 @@ import {
   type StaffPerson,
   type StaffState,
 } from "@/lib/api";
+import { branchLabel } from "@/lib/branches";
 
 function fmt(iso: string): string {
   return iso.slice(0, 10);
@@ -93,7 +94,7 @@ export function StaffPeople({ initial }: { initial: StaffPerson[] }) {
                 <dt className={dt}>Batch</dt>
                 <dd>{p.batch_year}</dd>
                 <dt className={dt}>Branch</dt>
-                <dd>{p.branch_code}</dd>
+                <dd>{branchLabel(p.branch_code)}</dd>
                 <dt className={dt}>Origin</dt>
                 <dd>{p.origin}</dd>
                 <dt className={dt}>Email</dt>
