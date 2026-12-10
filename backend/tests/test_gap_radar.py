@@ -200,3 +200,49 @@ def test_me_reports_is_student(session):
     session.commit()
     assert attach_account(session, stu, "s@example.com").get("/api/me").json()["is_student"] is True
     assert attach_account(session, old, "o@example.com").get("/api/me").json()["is_student"] is False
+
+
+def test_job_at_company_does_not_hide_internship_gap(session):
+    from tests.test_pathway_service import add_job
+
+    b, stu = _world(session)
+    add_job(session, stu, role="Analyst", company="TCS")
+    session.commit()
+    set_target(session, stu, "software-engineer")
+    it = _items(gap_radar(session, stu))
+    assert not it[("internships", "tcs")].has
+
+
+def test_project_and_skill_has_use_their_own_kinds(session):
+    b, stu = _world(session)
+    dom = session.query(Entity).filter_by(kind=EntityKind.project_domain, key="web").one()
+    py = session.query(Entity).filter_by(kind=EntityKind.skill, key="python").one()
+    ev = Event(person_id=stu.id, kind=EventKind.course, entity_id=dom.id)
+    session.add(ev)
+    session.flush()
+    session.add(EventSkill(event_id=ev.id, entity_id=py.id))
+    session.commit()
+    set_target(session, stu, "software-engineer")
+    it = _items(gap_radar(session, stu))
+    assert it[("skills", "python")].has  # skill on any of the student's events
+    assert not it[("project_domains", "web")].has  # course event is not a project
+
+
+def test_hidden_target_notice_and_rejected(session):
+    from app.models import Visibility
+    from tests.test_pathway_service import add_job
+
+    b, stu = _world(session)
+    priv = make_person(session, b, "Priv", visibility=Visibility.aggregate_only, batch_year=2020)
+    add_job(session, priv, role="Quant")
+    session.commit()
+    with pytest.raises(LookupError):
+        role_pathway(session, "CSE", "quant")
+    with pytest.raises(PathError) as e:
+        set_target(session, stu, "quant")
+    assert e.value.status == 422 and e.value.detail == "Pick a role from the list."
+    role = session.query(Entity).filter_by(kind=EntityKind.role, key="quant").one()
+    session.add(StudentTarget(person_id=stu.id, role_entity_id=role.id))
+    session.commit()
+    r = gap_radar(session, stu)
+    assert r.available is False and r.notice == NOTICE and r.target_role_key == "quant"

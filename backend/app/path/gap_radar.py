@@ -7,12 +7,20 @@ never show a row or percentage the public role page withholds.
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Entity, EntityKind, Person, RoadmapStep, StudentTarget
+from app.models import (
+    Entity,
+    EntityKind,
+    Event,
+    EventKind,
+    EventSkill,
+    Person,
+    RoadmapStep,
+    StudentTarget,
+)
 from app.path.schemas import GapItem, GapRadarResult
 from app.path.students import PathError
 from app.pathway.schemas import RoleSummary
 from app.pathway.service import list_roles, role_pathway
-from app.privacy import entity_refs
 
 BRANCH = "CSE"
 NOTICE = "Fewer than 5 seniors have reached this role yet — pick a broader role or check back later."
@@ -76,13 +84,31 @@ def gap_radar(session: Session, person: Person) -> GapRadarResult:
     if page is None:
         return unavailable
 
-    refs = entity_refs()
-    own = {
-        (kind, key)
-        for kind, key in session.execute(
-            select(Entity.kind, Entity.key)
-            .join(refs, refs.c.entity_id == Entity.id)
-            .where(refs.c.person_id == person.id)
+    # Same event kind and column that role_pathway counts each list from.
+    own_pairs = [
+        (EventKind.course, Event.entity_id, EntityKind.course),
+        (EventKind.internship, Event.org_entity_id, EntityKind.company),
+        (EventKind.project, Event.entity_id, EntityKind.project_domain),
+    ]
+    own: set[tuple[EntityKind, str]] = set()
+    for event_kind, col, entity_kind in own_pairs:
+        own |= {
+            (entity_kind, key)
+            for key in session.scalars(
+                select(Entity.key)
+                .join(Event, col == Entity.id)
+                .where(Event.person_id == person.id, Event.kind == event_kind)
+                .distinct()
+            )
+        }
+    own |= {
+        (EntityKind.skill, key)
+        for key in session.scalars(
+            select(Entity.key)
+            .select_from(EventSkill)
+            .join(Event, Event.id == EventSkill.event_id)
+            .join(Entity, Entity.id == EventSkill.entity_id)
+            .where(Event.person_id == person.id)
             .distinct()
         )
     }
