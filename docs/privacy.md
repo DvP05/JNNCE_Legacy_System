@@ -129,6 +129,7 @@ Current students can pick a target role, see the "Gap Radar" (what seniors who r
 - **USNs are staff-only data.**
   - The USN a student types (or the one the department already holds from the graduate import) is used only to match them to a row on the proctor sheet. It is never shown to other students, on any public page, in `/api/me`, or on the proctor's screens; the student is not shown it back either.
   - A typed USN cannot equal a USN already linked to another person in the branch ("This USN is already linked; ask your department."), so one student cannot take another's place.
+  - A typed USN is kept only while the student shares: turning sharing off deletes it (a USN the department holds is kept), and sharing again asks for it again. While sharing, the student can replace it with "Change USN".
   - A student who is matched to the wrong proctor can be removed by that proctor with "Not my mentee". That records a block that a re-import of the sheet does not clear; staff can clear it from the Proctors section.
   - `proctor_mentee.usn` is stored in plain text, like the contact USN. It is staff-only data: the proctor's own screens and API responses do not include it.
 - **Who can be a proctor.** Access is by the email on the proctor sheet; there is no extra account role. Anyone else, and any non-matching account, gets "not found". Staff can look at what any proctor sees (shared data only, read-only, cannot mark discussions).

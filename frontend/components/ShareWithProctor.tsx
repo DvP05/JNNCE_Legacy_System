@@ -15,7 +15,8 @@ const NEED_USN = "Enter your USN to share with your proctor.";
 /**
  * The proctor-sharing switch. The USN is asked for only when the department
  * doesn't already have it, and it is never shown back once sent. A USN the student
- * typed themselves can be replaced ("Change USN"); a department USN cannot.
+ * typed themselves can be replaced ("Change USN") while sharing is on; turning sharing
+ * off deletes a typed USN, and a department USN cannot be changed here.
  */
 export function ShareWithProctor({
   initial,
@@ -89,7 +90,7 @@ export function ShareWithProctor({
   }
 
   const status = state.proctor_name ? `Your proctor: ${state.proctor_name}` : state.notice;
-  const submitLabel = asking ? "Share" : state.sharing ? "Save USN" : "Save and share";
+  const submitLabel = changing ? "Save USN" : "Share";
 
   return (
     <div className="space-y-4">
@@ -117,7 +118,7 @@ export function ShareWithProctor({
         </p>
       )}
 
-      {state.usn_source === "you" && !usnOpen && (
+      {state.sharing && state.usn_source === "you" && !usnOpen && (
         <Button
           variant="ghost"
           disabled={busy || pending}

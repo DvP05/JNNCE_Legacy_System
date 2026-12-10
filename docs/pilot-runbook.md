@@ -110,7 +110,7 @@ A graduate who wants their record removed should ask the department (for example
 
 ## 8. A student's USN is "already linked"
 
-If a student says their USN is "already linked", someone else typed it: ask the proctor named on the sheet for that USN to press **Not my mentee** on the wrong account, which frees the USN so the student can enter it.
+If a student says their USN is "already linked", someone else typed it and is sharing with that proctor (a typed USN is dropped as soon as its owner stops sharing): ask the proctor named on the sheet for that USN to press **Not my mentee** on the wrong account, which frees the USN so the student can enter it.
 
 ## 9. If emails are not arriving
 

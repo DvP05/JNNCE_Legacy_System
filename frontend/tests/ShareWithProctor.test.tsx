@@ -131,10 +131,22 @@ describe("ShareWithProctor", () => {
     expect(setShare).toHaveBeenCalledTimes(1);
   });
 
-  it("says Save and share when changing a USN while not sharing", () => {
-    render(<ShareWithProctor initial={{ ...off, usn_known: true, usn_source: "you" }} />);
-    fireEvent.click(screen.getByRole("button", { name: "Change USN" }));
-    expect(screen.getByRole("button", { name: "Save and share" })).toBeInTheDocument();
+  it("offers Change USN only while sharing is on", async () => {
+    vi.mocked(setShare).mockResolvedValue(off);
+    render(<ShareWithProctor initial={{ ...off, sharing: true, usn_known: true, usn_source: "you" }} />);
+    expect(screen.getByRole("button", { name: "Change USN" })).toBeInTheDocument();
+    fireEvent.click(sw());
+    expect(setShare).toHaveBeenCalledWith(false);
+    await vi.waitFor(() => expect(sw()).not.toBeChecked());
+    expect(screen.queryByRole("button", { name: "Change USN" })).toBeNull();
+  });
+
+  it("asks for the USN again after sharing was turned off", () => {
+    render(<ShareWithProctor initial={off} />);
+    expect(screen.queryByRole("button", { name: "Change USN" })).toBeNull();
+    fireEvent.click(sw());
+    expect(setShare).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Your USN")).toHaveValue("");
   });
 
   it("is disabled while a claim is pending", () => {

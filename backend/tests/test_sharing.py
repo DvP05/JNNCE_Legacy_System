@@ -228,3 +228,43 @@ def test_withdraw_clears_every_active_sharing_consent(session):
             person_id=dept.id, purpose=ConsentPurpose.proctor_sharing, withdrawn_at=None
         ).count() == 0
         assert not is_sharing(other, dept.id)
+
+
+def test_withdraw_deletes_typed_usn(session):
+    b, dept, selfp, proctor = _world(session)
+    c = attach_account(session, selfp, "self@example.com")
+    assert c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS020"}).status_code == 200
+    r = c.put("/api/me/share", json={"sharing": False})
+    assert r.status_code == 200
+    assert r.json() == {
+        "sharing": False, "usn_known": False, "usn_source": None, "proctor_name": None, "notice": None,
+    }
+    with Session(test_engine) as other:
+        assert other.query(StudentUsn).filter_by(person_id=selfp.id).count() == 0
+    r = c.put("/api/me/share", json={"sharing": True})
+    assert r.status_code == 422 and r.json()["detail"] == "Enter your USN to share with your proctor."
+
+
+def test_withdraw_keeps_department_usn(session):
+    b, dept, selfp, proctor = _world(session)
+    c = attach_account(session, dept, "dept@example.com")
+    c.put("/api/me/share", json={"sharing": True})
+    r = c.put("/api/me/share", json={"sharing": False}).json()
+    assert r["usn_known"] is True and r["usn_source"] == "department"
+    with Session(test_engine) as other:
+        assert other.query(PersonContact).filter_by(person_id=dept.id, usn="4JN22CS001").count() == 1
+    assert c.put("/api/me/share", json={"sharing": True}).status_code == 200
+
+
+def test_squatter_withdraw_frees_usn_for_real_student(session):
+    b, dept, selfp, proctor = _world(session)
+    session.add(ProctorMentee(proctor_id=proctor.id, branch_id=b.id, usn="4JN22CS060", mentee_name="Real"))
+    real = make_person(session, b, "Real", batch_year=YEAR + 1)
+    session.commit()
+    squatter = attach_account(session, selfp, "self@example.com")
+    real_c = attach_account(session, real, "real@example.com")
+    assert squatter.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS060"}).status_code == 200
+    assert real_c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS060"}).status_code == 409
+    assert squatter.put("/api/me/share", json={"sharing": False}).status_code == 200
+    r = real_c.put("/api/me/share", json={"sharing": True, "usn": "4JN22CS060"})
+    assert r.status_code == 200 and r.json()["proctor_name"] == "Dr Rao"

@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import exists, or_, select, update
+from sqlalchemy import delete, exists, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -120,6 +120,9 @@ def set_sharing(
             .where(*_active_sharing(person.id))
             .values(withdrawn_at=datetime.now(UTC))
         )
+        # A typed USN is kept only while sharing (ruling P10), so a non-sharing
+        # account can never hold someone else's USN. Department USNs are untouched.
+        session.execute(delete(StudentUsn).where(StudentUsn.person_id == person.id))
         session.flush()
         return
     known, source = _usn_and_source(session, person.id)
