@@ -90,7 +90,7 @@ Close with privacy ([docs/privacy.md](privacy.md), "Proctor sharing"): "Off by d
 
 ## If something goes wrong
 
-- **The sign-in link was not in the outbox.** Wait a few seconds and run the command again. An address can ask for one link a minute; if sign-in is refused with a "too many" message, the hourly limits are still at their defaults: set `LOGIN_PER_EMAIL_PER_HOUR` and `LOGIN_PER_IP_PER_HOUR` to 1000 in the demo `.env` and restart (see "Run a demo copy").
+- **The sign-in link was not in the outbox.** Wait a few seconds and run the command again. An address can ask for one link a minute; if sign-in is refused with a "too many" message, the hourly limits are still at their defaults: set `LOGIN_PER_EMAIL_PER_HOUR` and `LOGIN_PER_IP_PER_HOUR` to 1000 in the demo `.env` and apply it with `docker compose -f compose.yml -f compose.demo.yml up -d` (a plain `restart` does not reload `.env`; see "Run a demo copy").
 - **`student06` already shares.** Someone ran the script before. Pick `student12`, `student19`, `student25`, `student29` or `student32` instead (their proctors are `proctor2` to `proctor4`), or reset the demo copy ("Run a demo copy" in [deploy/README.md](../deploy/README.md)).
 - **The role you want is missing from the list.** Only roles reached by five or more seniors are offered; pick another.
 - **After the talk:** this copy has fake data only, but still do not connect it to anything real. Remove it with `down -v` as described in the deploy README.

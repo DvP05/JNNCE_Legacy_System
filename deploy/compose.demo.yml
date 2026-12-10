@@ -12,6 +12,6 @@ services:
   api:
     environment:
       ENV: development
-  # No nightly backups for fake data (its /etc/localtime mount also fails on Docker Desktop for Windows).
+  # No nightly backups for fake data (precaution: its /etc/localtime mount may fail on Docker Desktop for Windows; not verified).
   backup:
     profiles: ["off"]
