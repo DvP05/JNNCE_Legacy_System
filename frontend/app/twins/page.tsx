@@ -78,7 +78,7 @@ export default function TwinsPage() {
       <PageHeader
         eyebrow={`Path Twins · ${PILOT_BRANCH.short}`}
         title="Find my twins"
-        description={`Tell us where you are. We find seniors who looked like you at the same point (${PILOT_BRANCH.short}) and show what they did next.`}
+        description={`Tell us where you are. We find ${PILOT_BRANCH.short} seniors who looked like you at the same point and show what they did next.`}
       />
 
       <div className="mt-12 grid gap-10 lg:grid-cols-12">

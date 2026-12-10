@@ -17,7 +17,7 @@ export default async function RolesPage() {
       <PageHeader
         eyebrow={`The roles · ${PILOT_BRANCH.short}`}
         title="Where did seniors end up?"
-        description={`Pick a role to see how seniors got there (${PILOT_BRANCH.short}).`}
+        description={`Pick a role to see how ${PILOT_BRANCH.short} seniors got there.`}
       />
 
       <div className="mt-12">
