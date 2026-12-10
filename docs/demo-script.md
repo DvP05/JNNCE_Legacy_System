@@ -15,8 +15,8 @@ For presenting JNNCE Legacy to faculty and staff. Everything here uses made-up p
 | Staff | `demo-staff@example.com` | Whatever you put in `ADMIN_EMAILS` on the demo copy |
 | Proctor | `proctor1@example.com` | Dr. A. Rao, 8 mentees (students 01 to 08) |
 | Proctor | `proctor2@example.com` to `proctor4@example.com` | Dr. B. Shetty, Prof. C. Nayak, Prof. D. Kulkarni |
-| Student who is not sharing | `student06@example.com` | Suresh Iyer, batch 2027, one of Dr. Rao's mentees |
-| Student who is sharing | `student01@example.com` | Divya Bhat, batch 2026, one of Dr. Rao's mentees |
+| Student who is not sharing | `student06@example.com` | Suresh Iyer, graduating next year, one of Dr. Rao's mentees |
+| Student who is sharing | `student01@example.com` | Divya Bhat, graduating this year, one of Dr. Rao's mentees |
 
 Students `student01` to `student32` have targets and roadmaps; students 06, 12, 19, 25, 29 and 32 are not sharing. Names and batches are fake.
 
@@ -25,9 +25,9 @@ Students `student01` to `student32` have targets and roadmaps; students 06, 12, 
 There is no password and no real email on a demo copy.
 
 1. Go to **Sign in**, type the email, press **Email me a sign-in link**. The page says the link was sent.
-2. In the terminal, print the newest outbox file: `docker compose -f compose.yml -f compose.demo.yml exec api sh -c 'cat "$(ls -t /app/.outbox/*.json | head -1)"'`
+2. In the terminal, print the newest outbox file with the one-liner from step 5 of "Run a demo copy" in [deploy/README.md](../deploy/README.md).
 3. Copy the address that ends in `/auth/verify#token=...` from the `body` text, paste it into the browser.
-4. Press **Continue as ...**. You land on **My profile**.
+4. Press **Continue as ...**. The staff and proctor demo accounts have no profile, so they land on a "Create your profile" form: ignore it and use the **Staff** or **Proctor** link in the header. The student accounts land on their profile.
 
 Do this for each person *before* the talk if you can: sign in as staff in the normal window and as the proctor in the private window, so nobody watches you copy links. The student is signed in during step 2.
 
@@ -90,7 +90,7 @@ Close with privacy ([docs/privacy.md](privacy.md), "Proctor sharing"): "Off by d
 
 ## If something goes wrong
 
-- **The sign-in link was not in the outbox.** Wait a few seconds and run the command again. An address can ask for one link a minute, and five an hour.
+- **The sign-in link was not in the outbox.** Wait a few seconds and run the command again. An address can ask for one link a minute; if sign-in is refused with a "too many" message, the hourly limits are still at their defaults: set `LOGIN_PER_EMAIL_PER_HOUR` and `LOGIN_PER_IP_PER_HOUR` to 1000 in the demo `.env` and restart (see "Run a demo copy").
 - **`student06` already shares.** Someone ran the script before. Pick `student12`, `student19`, `student25`, `student29` or `student32` instead (their proctors are `proctor2` to `proctor4`), or reset the demo copy ("Run a demo copy" in [deploy/README.md](../deploy/README.md)).
 - **The role you want is missing from the list.** Only roles reached by five or more seniors are offered; pick another.
 - **After the talk:** this copy has fake data only, but still do not connect it to anything real. Remove it with `down -v` as described in the deploy README.
