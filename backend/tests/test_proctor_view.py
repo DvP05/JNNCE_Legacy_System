@@ -434,3 +434,38 @@ def test_staff_proctor_routes_scoped_to_cse(session, make_member_client, monkeyp
     assert staff.get(f"/api/staff/proctors/{ep.id}/view").status_code == 404
     assert staff.get(f"/api/staff/proctors/{ep.id}/mentees/{eid}").status_code == 404
     assert make_member_client("ece@example.com").get("/api/proctor/mentees").status_code == 404
+
+
+def test_staff_lists_blocks_for_that_proctor_only(session, make_member_client, monkeypatch):
+    w = _world(session)
+    session.add(ProctorBlock(proctor_id=w["bp"].id, person_id=w["other"].id))
+    session.commit()
+    rao = make_member_client("rao@example.com")
+    assert rao.post(f"/api/proctor/mentees/{_mentee(session, '4JN22CS001').id}/not-mine").status_code == 204
+    staff = _staff(make_member_client, monkeypatch)
+    r = staff.get(f"/api/staff/proctors/{w['a'].id}/blocks")
+    assert r.status_code == 200, r.text
+    assert r.json() == [{"person_id": w["stu"].id, "display_name": w["stu"].display_name}]
+    assert staff.get(f"/api/staff/proctors/{w['bp'].id}/blocks").json() == [
+        {"person_id": w["other"].id, "display_name": w["other"].display_name}
+    ]
+    # Never a USN or an email.
+    assert "4JN22" not in r.text and "@" not in r.text
+    staff.delete(f"/api/staff/proctors/{w['a'].id}/blocks/{w['stu'].id}")
+    assert staff.get(f"/api/staff/proctors/{w['a'].id}/blocks").json() == []
+
+
+def test_block_list_is_staff_only_and_cse_scoped(session, make_member_client, monkeypatch):
+    w = _world(session)
+    from tests.test_pathway_service import make_branch
+
+    for c in (make_member_client("nobody@example.com"), make_member_client("rao@example.com")):
+        r = c.get(f"/api/staff/proctors/{w['a'].id}/blocks")
+        assert r.status_code == 403 and r.json() == {"detail": "staff only"}
+    ece = make_branch(session, "ECE")
+    ep = Proctor(branch_id=ece.id, email="ece@example.com", name="Dr ECE")
+    session.add(ep)
+    session.commit()
+    staff = _staff(make_member_client, monkeypatch)
+    assert staff.get(f"/api/staff/proctors/{ep.id}/blocks").status_code == 404
+    assert staff.get("/api/staff/proctors/999999/blocks").status_code == 404

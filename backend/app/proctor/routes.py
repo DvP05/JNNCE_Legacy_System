@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.deps import current_staff
 from app.db import get_session
-from app.models import Account, Branch, Proctor, ProctorBlock, ProctorMentee
+from app.models import Account, Branch, Person, Proctor, ProctorBlock, ProctorMentee
 from app.proctor.matching import BRANCH
 from app.proctor.matching import current_proctor
 from app.proctor.views import (
@@ -141,6 +141,29 @@ def staff_mentee(
 ) -> MenteeDetail:
     proctor = _proctor_or_404(session, proctor_id)
     return mentee_detail(session, _mentee_or_404(session, proctor.id, mentee_id))
+
+
+class BlockOut(BaseModel):
+    """A student this proctor said isn't theirs. No USN or email, only the name staff already see."""
+
+    person_id: int
+    display_name: str
+
+
+@staff_router.get("/{proctor_id}/blocks", response_model=list[BlockOut])
+def staff_blocks(
+    proctor_id: int,
+    _: Account = Depends(current_staff),
+    session: Session = Depends(get_session),
+) -> list[BlockOut]:
+    proctor = _proctor_or_404(session, proctor_id)
+    rows = session.execute(
+        select(Person.id, Person.display_name)
+        .join(ProctorBlock, ProctorBlock.person_id == Person.id)
+        .where(ProctorBlock.proctor_id == proctor.id)
+        .order_by(Person.display_name, Person.id)
+    ).all()
+    return [BlockOut(person_id=pid, display_name=name) for pid, name in rows]
 
 
 @staff_router.delete("/{proctor_id}/blocks/{person_id}", status_code=204)
