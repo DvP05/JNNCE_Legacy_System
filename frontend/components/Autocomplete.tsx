@@ -30,7 +30,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
-export type AutocompleteProps = {
+type AutocompleteBase = {
   label: ReactNode;
   /**
    * Names the listbox. Deliberately not derived from the label, so a lookup by
@@ -45,8 +45,6 @@ export type AutocompleteProps = {
   placeholder?: string;
   required?: boolean;
   autoFocus?: boolean;
-  /** The safe-vocabulary kinds to suggest. */
-  kinds: readonly SearchKind[];
   limit?: number;
   value: string;
   onValueChange: (value: string) => void;
@@ -63,6 +61,24 @@ export type AutocompleteProps = {
   /** Drawn inside the input box (the header's search magnifier). */
   adornment?: ReactNode;
 };
+
+/** Suggestions come from /api/search (`kinds`) or from a `source` — exactly one. */
+export type AutocompleteProps = AutocompleteBase &
+  (
+    | {
+        /** The safe-vocabulary kinds to suggest from /api/search. */
+        kinds: readonly SearchKind[];
+        source?: never;
+      }
+    | {
+        kinds?: never;
+        /**
+         * Where suggestions come from instead of /api/search (e.g. a fixed list,
+         * filtered locally). Same debounce, minimum length and abort rules.
+         */
+        source: (q: string, signal: AbortSignal) => Promise<SearchHit[]>;
+      }
+  );
 
 /**
  * A WAI-ARIA combobox (list autocomplete, no automatic selection) over
@@ -84,6 +100,7 @@ export function Autocomplete({
   required,
   autoFocus,
   kinds,
+  source,
   limit = 8,
   value,
   onValueChange,
@@ -115,6 +132,8 @@ export function Autocomplete({
   const seq = useRef(0); // only the newest request may write results
   const kindsRef = useRef(kinds);
   kindsRef.current = kinds;
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
 
   /** Drop any pending or in-flight request (its late answer is ignored). The list is left as it is. */
   const abort = useCallback(() => {
@@ -159,7 +178,10 @@ export function Autocomplete({
     timer.current = setTimeout(() => {
       const ctl = new AbortController();
       inflight.current = ctl;
-      search(q, { kinds: kindsRef.current, limit, signal: ctl.signal }).then(
+      const ask = sourceRef.current
+        ? sourceRef.current(q, ctl.signal)
+        : search(q, { kinds: kindsRef.current, limit, signal: ctl.signal });
+      ask.then(
         (found) => {
           if (n !== seq.current) return;
           setHits(found);

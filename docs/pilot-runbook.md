@@ -108,7 +108,11 @@ A graduate who wants their record removed should ask the department (for example
 - **They never claimed it**: erase it yourself. Open section **05 — Invites**, find the person (use the batch filter), press **Erase**, type their name exactly as shown, and press **Erase for good**. Their name, USN, email, timeline, invites and links are deleted and the row disappears. The USN is remembered only as a one-way keyed hash (not the USN itself), so a later re-import skips them ("Erased — skipped") and they do not come back.
 - **They have an account** (they claimed it, or a claim is waiting): staff cannot erase them, and the page says "This person has an account; they can erase it from their profile." They can delete everything themselves on their profile page, **Delete my profile and data**. If their claim is **awaiting approval**, reject it first in section **06 — Claims awaiting approval**, then erase the record in section 05 (the page reminds you with "Reject the claim first, in section 06, then erase.").
 
-## 8. If emails are not arriving
+## 8. A student's USN is "already linked"
+
+If a student says their USN is "already linked", someone else typed it and is sharing with that proctor (a typed USN is dropped as soon as its owner stops sharing): ask the proctor named on the sheet for that USN to press **Not my mentee** on the wrong account, which frees the USN so the student can enter it.
+
+## 9. If emails are not arriving
 
 1. In section 05, look at the state. **queued** means it is waiting its turn (rate limits above). **failed** shows the error.
 2. Ask the person to check Spam and Promotions; mail from a new sender often lands there.

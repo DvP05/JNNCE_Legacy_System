@@ -23,7 +23,7 @@ from app.models import (
     Verification,
     Visibility,
 )
-from app.pilot.erase import suppress_person
+from app.pilot.erase import erase_path_data, suppress_person
 from app.profile.schemas import EventIn, EventOut, ProfileCreate, ProfilePatch
 
 
@@ -298,6 +298,7 @@ def erase_account(session: Session, account: Account, confirm: str) -> None:
         person_id = None
     if person_id is not None:
         suppress_person(session, person_id)
+        erase_path_data(session, person_id)
         event_ids = select(Event.id).where(Event.person_id == person_id)
         session.execute(delete(EventSkill).where(EventSkill.event_id.in_(event_ids)))
         session.execute(delete(Event).where(Event.person_id == person_id))

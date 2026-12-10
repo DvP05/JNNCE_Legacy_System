@@ -7,6 +7,7 @@ import { StaffExplainers } from "@/components/StaffExplainers";
 import { StaffImport } from "@/components/StaffImport";
 import { StaffInvites } from "@/components/StaffInvites";
 import { StaffPeople } from "@/components/StaffPeople";
+import { StaffProctorsLazy as StaffProctors } from "@/components/StaffProctorsLazy";
 import { Card } from "@/components/ui/Card";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { Page } from "@/components/ui/Page";
@@ -15,6 +16,7 @@ import type {
   ClaimRequest,
   InviteRow,
   PilotStats as PilotStatsData,
+  ProctorSummary,
   StaffExplainer,
   StaffPerson,
 } from "@/lib/api";
@@ -52,12 +54,13 @@ function Section({
 export default async function StaffPage() {
   const me = await getMe();
   if (!me || me.account.role !== "staff") notFound();
-  const [people, explainers, stats, invites, claims] = await Promise.all([
+  const [people, explainers, stats, invites, claims, proctors] = await Promise.all([
     serverFetch<StaffPerson[]>("/api/staff/people?state=pending"),
     serverFetch<StaffExplainer[]>("/api/staff/explainers?status=pending"),
     serverFetch<PilotStatsData>("/api/staff/pilot-stats"),
     serverFetch<InviteRow[]>("/api/staff/invites"),
     serverFetch<ClaimRequest[]>("/api/staff/claims?status=pending"),
+    serverFetch<ProctorSummary[]>("/api/staff/proctors"),
   ]);
   return (
     <Page>
@@ -97,6 +100,9 @@ export default async function StaffPage() {
         </Section>
         <Section id="approvals-h" eyebrow="06 — Claims awaiting approval" title="Claims awaiting approval">
           <StaffClaimRequests initial={claims} />
+        </Section>
+        <Section id="proctors-h" eyebrow="07 — Proctors" title="Proctors">
+          <StaffProctors proctors={proctors} />
         </Section>
       </div>
     </Page>

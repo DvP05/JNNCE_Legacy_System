@@ -14,6 +14,9 @@ const stats: Stats = {
   signups_no_profile: 9,
   weekly_active: 57,
   views_7d: { pathway: 430, twins: 96 },
+  students_with_target: 18,
+  students_sharing: 14,
+  discussions_30d: 6,
 };
 
 describe("PilotStats", () => {
@@ -30,6 +33,9 @@ describe("PilotStats", () => {
       ["Active this week", "57"],
       ["Path views (7 days)", "430"],
       ["Twins searches (7 days)", "96"],
+      ["Students with a target", "18"],
+      ["Students sharing", "14"],
+      ["Discussions (30 days)", "6"],
     ];
     for (const [label, value] of pairs) {
       const el = screen.getByText(label, { exact: true });

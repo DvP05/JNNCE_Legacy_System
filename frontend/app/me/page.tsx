@@ -4,6 +4,7 @@ import { ClaimPendingNotice } from "@/components/ClaimPendingNotice";
 import { DangerZone } from "@/components/DangerZone";
 import { ExplainerForm } from "@/components/ExplainerForm";
 import { ME_SECTIONS, MeSectionNav, type MeSectionId } from "@/components/MeSectionNav";
+import { MyPathLazy as MyPath } from "@/components/MyPathLazy";
 import { PendingLinkResume } from "@/components/PendingLinkResume";
 import { ProfileForm, VisibilitySwitch } from "@/components/ProfileForm";
 import { TimelineEditor } from "@/components/TimelineEditor";
@@ -12,7 +13,16 @@ import { Card } from "@/components/ui/Card";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { Page } from "@/components/ui/Page";
 import { PageHeader } from "@/components/ui/PageHeader";
-import type { EventOut, MyExplainer, RoleOption, TrustOut, VouchGiven } from "@/lib/api";
+import type {
+  EventOut,
+  GapRadarResult,
+  MyExplainer,
+  RoadmapStep,
+  RoleOption,
+  ShareState,
+  TrustOut,
+  VouchGiven,
+} from "@/lib/api";
 import { getMe, serverFetch } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -64,11 +74,21 @@ export default async function MePage() {
         serverFetch<MyExplainer[]>("/api/me/explainers"),
       ])
     : [[], null, [], [], []];
+  // My path is for current students only (the API answers 403 to anyone else).
+  const path =
+    person && me.is_student
+      ? await Promise.all([
+          serverFetch<GapRadarResult>("/api/me/path"),
+          serverFetch<RoadmapStep[]>("/api/me/roadmap"),
+          serverFetch<ShareState>("/api/me/share"),
+        ])
+      : null;
 
   const showExplainers = roles.length > 0 || mine.length > 0;
   const present: MeSectionId[] = person
     ? [
         "profile",
+        ...(path ? (["path"] as const) : []),
         "timeline",
         ...(trust ? (["trust"] as const) : []),
         ...(showExplainers ? (["explainers"] as const) : []),
@@ -111,6 +131,11 @@ export default async function MePage() {
                 <Section id="profile" n={n("profile")} title="Visibility">
                   <VisibilitySwitch visibility={person.visibility} pending={pending} />
                 </Section>
+                {path && (
+                  <Section id="path" n={n("path")} title="Where you're heading">
+                    <MyPath radar={path[0]} steps={path[1]} share={path[2]} pending={pending} />
+                  </Section>
+                )}
                 <Section id="timeline" n={n("timeline")} title="Your timeline">
                   <TimelineEditor events={events} pending={pending} />
                 </Section>

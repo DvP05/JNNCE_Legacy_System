@@ -19,6 +19,8 @@ async function signIn(page: Page, email: string) {
   await expect(page).toHaveURL(/\/me$/);
 }
 
+test.setTimeout(120_000); // the dev server compiles on demand: slow while other specs load it
+
 test("sign in, build a profile and timeline, export, erase", async ({
   page,
 }, testInfo) => {
@@ -91,6 +93,6 @@ test("sign in, build a profile and timeline, export, erase", async ({
   await page
     .getByRole("button", { name: `Delete everything for ${email}` })
     .click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/$/, { timeout: 60_000 }); // erase, then a cold dev compile of "/"
   await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
 });

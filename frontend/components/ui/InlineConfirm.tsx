@@ -9,11 +9,14 @@ import { Button } from "./Button";
  * Focus moves to "Confirm delete" when armed and back to "Delete" on cancel.
  * `subject` (e.g. the row's name) extends the accessible names: "Delete OS",
  * "Confirm delete OS", "Cancel deleting OS"; the visible words stay short.
+ * `label` replaces the first button's words when the action needs its own
+ * wording ("Not my mentee" arming a "Confirm remove").
  */
 export function InlineConfirm({
   subject,
   verb = "Delete",
   verbing = "deleting",
+  label,
   armed,
   disabled,
   onArm,
@@ -24,6 +27,7 @@ export function InlineConfirm({
   /** The action's word ("Reject"); the default is "Delete". `verbing` is its -ing form, for Cancel. */
   verb?: string;
   verbing?: string;
+  label?: string;
   armed: boolean;
   disabled?: boolean;
   onArm: () => void;
@@ -50,9 +54,9 @@ export function InlineConfirm({
         variant="secondary"
         disabled={disabled}
         onClick={onArm}
-        aria-label={name(verb)}
+        aria-label={name(label ?? verb)}
       >
-        {verb}
+        {label ?? verb}
       </Button>
     );
   }

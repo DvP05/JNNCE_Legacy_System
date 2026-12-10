@@ -12,11 +12,16 @@ from app.claims.routes import router as claims_router
 from app.config import production_problems, settings
 from app.db import get_session
 from app.explainers.routes import router as explainers_router
+from app.path.routes import me_router as path_me_router
+from app.path.routes import router as path_router
 from app.pathway.routes import router as pathway_router
 from app.pilot.erase_routes import router as erase_router
 from app.pilot.import_routes import router as import_router
 from app.pilot.invite_routes import router as invite_router
 from app.pilot.stats_routes import router as stats_router
+from app.proctor.import_routes import router as proctor_import_router
+from app.proctor.routes import router as proctor_router
+from app.proctor.routes import staff_router as proctor_staff_router
 from app.profile.routes import router as profile_router
 from app.explore.routes import router as explore_router
 from app.search.routes import router as search_router
@@ -77,6 +82,8 @@ def create_app() -> FastAPI:
         return {"status": "ok", "db": "ok"}
 
     app.include_router(pathway_router)
+    app.include_router(path_router)
+    app.include_router(path_me_router)
     app.include_router(twins_router)
     app.include_router(auth_router)
     app.include_router(profile_router)
@@ -89,6 +96,9 @@ def create_app() -> FastAPI:
     app.include_router(invite_router)
     app.include_router(erase_router)
     app.include_router(stats_router)
+    app.include_router(proctor_router)
+    app.include_router(proctor_staff_router)
+    app.include_router(proctor_import_router)
 
     return app
 

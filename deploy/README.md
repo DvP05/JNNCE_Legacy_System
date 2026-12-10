@@ -77,6 +77,47 @@ Two things must travel with the dumps and be handled with care:
 - **`.env`** (especially `SECRET_KEY`, which must never change after go-live). Keep a secure copy next to the backups.
 - **An off-system log of erase requests** (date, name, who handled it). Dumps still contain people who were erased after the dump was taken; after any restore those erasures must be repeated (see RESTORE.md). Erased data can remain in backups for up to 14 days, plus any copies you keep off the server.
 
+## Run a demo copy
+
+A demo copy lets you show the proctor loop to faculty with made-up students, proctors and mentees. It is the same Docker bundle, run on a **separate machine** (a laptop or a spare PC) that is not the pilot server.
+
+> **Never run the demo on the pilot server — it would overwrite its settings** (`.env`, including `SECRET_KEY`), and the production site already holds ports 80 and 443. There is no supported way to run both on one machine.
+
+> **Never point a demo copy at the production database, and never run `seed --demo` on the production server.** The demo adds 32 fake student accounts, 4 fake proctors and their mentees, and it signs in by writing links to a folder instead of sending email. `compose.yml` pins `ENV: production`, and the demo seed refuses to run in that mode.
+
+1. On the separate machine, clone the repository and `cd` into `deploy/`.
+2. Copy `.env.example` to `.env` and set:
+   - `ENV=development` is applied by `compose.demo.yml` (step 3), so it is not needed in `.env`;
+   - `EMAIL_BACKEND=file`. Sign-in links are then written as files inside the `api` container instead of being emailed (the SMTP settings can stay blank);
+   - `ADMIN_EMAILS=demo-staff@example.com`, a made-up address that becomes the demo's staff account at its first sign-in;
+   - `SECRET_KEY` and `POSTGRES_PASSWORD` as usual (use new values, not the production ones), and a `DATABASE_URL` that points at this copy's own `db` container;
+   - for a laptop, `SITE_ADDRESS=localhost`, `PUBLIC_BASE_URL=https://localhost` and `ALLOWED_ORIGINS=https://localhost`. The browser shows a certificate warning (Caddy uses its own local certificate); accept it for the demo;
+   - `LOGIN_PER_EMAIL_PER_HOUR=1000` and `LOGIN_PER_IP_PER_HOUR=1000`, so signing in as several demo people from one browser is not blocked by the limits (default 5 and 20 an hour). After editing `.env`, apply it with `docker compose -f compose.yml -f compose.demo.yml up -d` (a plain `restart` does not reload `.env`).
+   Ports 80 and 443 must be free on this machine; if something else (IIS, another web server, Skype) uses them, stop it first or the `proxy` container will not start.
+3. Start it with the demo override:
+
+   ```
+   docker compose -f compose.yml -f compose.demo.yml up -d --build
+   ```
+
+4. Load the demo data (about a minute; safe to run again, it only adds what is missing):
+
+   ```
+   docker compose -f compose.yml -f compose.demo.yml exec api python -m app.seed --demo
+   ```
+
+   It prints `Proctor demo ready: ...` with the counts. On a fresh database it first loads the usual 120 sample graduates, then adds 4 proctors (`proctor1@example.com` to `proctor4@example.com`), 32 students (`student01@example.com` to `student32@example.com`) and their mentee sheet.
+5. Read a sign-in link (demo logins have no email inbox). After asking for the link on the sign-in page, print the newest outbox file. This one-liner works in bash, cmd and PowerShell (including Windows PowerShell 5.1):
+
+   ```
+   docker compose -f compose.yml -f compose.demo.yml exec api python -c "import glob,os;f=sorted(glob.glob('/app/.outbox/*.json'),key=os.path.getmtime);print(open(f[-1]).read() if f else 'No sign-in email yet - ask for a link first')"
+   ```
+
+   Copy the `https://.../auth/verify#token=...` address from the `body` into the browser.
+6. Follow [docs/demo-script.md](../docs/demo-script.md).
+
+To start the demo over, remove its data with `docker compose -f compose.yml -f compose.demo.yml down -v` (this deletes the demo's volumes only; always keep `-f compose.demo.yml`, which gives the demo its own project name `legacy-demo`) and start again from step 3.
+
 ## 9. Troubleshooting
 
 **HTTPS certificate not issued.** Check `docker compose logs proxy`. DNS for `SITE_ADDRESS` must point to this server, and ports 80 and 443 must be reachable from outside (college firewall). `SITE_ADDRESS` must be the bare hostname, no `https://`.

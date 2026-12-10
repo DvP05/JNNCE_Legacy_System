@@ -4,6 +4,7 @@ import { SearchBox } from "@/components/SearchBox";
 import { SignOutButton } from "@/components/SignOutButton";
 import { LiveMeta } from "@/components/ui/LiveMeta";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { mainLinks } from "@/lib/nav";
 import { getMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -19,13 +20,10 @@ export async function SiteHeader() {
     // API unreachable: render the signed-out header rather than break every page.
   }
 
-  const links = [
-    { href: "/roles", label: "Roles" },
-    { href: "/twins", label: "Path Twins" },
-    { href: "/explore", label: "Explore" },
-    ...(me ? [{ href: "/me", label: "My profile" }] : []),
-    ...(me?.account.role === "staff" ? [{ href: "/staff", label: "Staff" }] : []),
-  ];
+  const links = mainLinks(me);
+  // Six links (a staff account that is also a proctor) don't fit beside search
+  // below 1280px: that header keeps the Menu sheet until then.
+  const crowded = links.length > 5;
 
   return (
     <header className="relative border-b border-rule bg-background">
@@ -36,11 +34,11 @@ export async function SiteHeader() {
         >
           JNNCE Legacy
         </Link>
-        {/* The live metadata yields first when the header gets crowded (signed in; staff has a fifth link). */}
+        {/* The live metadata yields first when the header gets crowded (signed in; staff and proctors get extra links). */}
         <LiveMeta className={cn("hidden shrink-0", links.length > 4 ? "2xl:block" : "xl:block")} />
 
         <div className="ml-auto flex min-w-0 items-center gap-1">
-          <nav aria-label="Main" className="hidden items-center gap-0.5 md:flex">
+          <nav aria-label="Main" className={cn("hidden items-center gap-0.5", crowded ? "xl:flex" : "md:flex")}>
             {links.map((l) => (
               <Link key={l.href} href={l.href} className={navLink}>
                 {l.label}
@@ -50,10 +48,15 @@ export async function SiteHeader() {
 
           <SearchBox />
 
-          <ThemeToggle compact className="hidden md:inline-flex" />
+          <ThemeToggle compact className={cn("hidden", crowded ? "xl:inline-flex" : "md:inline-flex")} />
 
           {me ? (
-            <div className="hidden min-w-0 shrink-0 items-center gap-2 whitespace-nowrap md:flex">
+            <div
+              className={cn(
+                "hidden min-w-0 shrink-0 items-center gap-2 whitespace-nowrap",
+                crowded ? "xl:flex" : "md:flex",
+              )}
+            >
               <span
                 className="hidden max-w-[22ch] truncate text-sm text-ink-muted 2xl:inline"
                 title={me.account.email}
@@ -68,7 +71,7 @@ export async function SiteHeader() {
             </Link>
           )}
 
-          <MobileNav links={links} className="md:hidden">
+          <MobileNav links={links} className={crowded ? "xl:hidden" : "md:hidden"}>
             <ThemeToggle className="-ml-2.5" />
             {me && (
               <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-rule pt-4 text-sm">

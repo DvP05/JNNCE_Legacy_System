@@ -166,5 +166,6 @@ def test_stats_scenario(staff_client, session, make_member_client):
     assert set(b) == {
         "imported", "invited", "claimed", "pending_claims", "public_opt_ins",
         "signups_alumni", "signups_students", "signups_no_profile",
-        "weekly_active", "views_7d",
+        "weekly_active", "views_7d", "students_with_target", "students_sharing",
+        "discussions_30d",
     }

@@ -1,0 +1,17 @@
+# DEMO COPY ONLY. Never use this file on the production server or with the production database.
+# Used on top of compose.yml, always with both files:
+#   docker compose -f compose.yml -f compose.demo.yml up -d --build
+# compose.yml pins ENV=production for the api; a demo copy needs ENV=development so that the
+# file email backend works and `python -m app.seed --demo` is allowed to run.
+
+# A project name of its own, so the demo's containers and volumes (legacy-demo_pgdata, ...) can never
+# be the production ones, even if both checkouts sit in a folder called "deploy".
+name: legacy-demo
+
+services:
+  api:
+    environment:
+      ENV: development
+  # No nightly backups for fake data (precaution: its /etc/localtime mount may fail on Docker Desktop for Windows; not verified).
+  backup:
+    profiles: ["off"]

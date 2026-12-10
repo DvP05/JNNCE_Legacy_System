@@ -8,7 +8,10 @@ from sqlalchemy.orm import Session
 from app.auth import session as auth_session
 from app.auth.deps import current_account
 from app.db import get_session
-from app.models import Account, Entity, Person, RoleExplainer, Vouch
+from app.models import Account, Entity, Person, RoleExplainer, StudentTarget, Vouch
+from app.path.roadmap import list_steps, step_out
+from app.path.schemas import RoadmapStepOut
+from app.path.sharing import usn_known
 from app.profile import service
 from app.profile.schemas import (
     ConsentOut,
@@ -150,6 +153,12 @@ class VouchReceivedExport(BaseModel):
     withdrawn_at: datetime | None
 
 
+class TargetExport(BaseModel):
+    role_key: str
+    role_name: str
+    updated_at: datetime
+
+
 class ExportOut(BaseModel):
     account: AccountExport
     person: PersonOut | None
@@ -158,6 +167,9 @@ class ExportOut(BaseModel):
     explainers: list[ExplainerExport]
     vouches_given: list[VouchGivenExport]
     vouches_received: list[VouchReceivedExport]
+    target: TargetExport | None = None
+    roadmap: list[RoadmapStepOut] = []
+    usn_linked: bool = False
 
 
 @router.get("/export", response_model=ExportOut)
@@ -175,7 +187,18 @@ def export(
     explainers: list[ExplainerExport] = []
     given: list[VouchGivenExport] = []
     received: list[VouchReceivedExport] = []
+    target_out: TargetExport | None = None
+    roadmap_out: list[RoadmapStepOut] = []
+    linked = False
     if person:
+        tgt = session.get(StudentTarget, person.id)
+        role = session.get(Entity, tgt.role_entity_id) if tgt else None
+        if tgt is not None and role is not None:
+            target_out = TargetExport(
+                role_key=role.key, role_name=role.name, updated_at=tgt.updated_at
+            )
+        roadmap_out = [step_out(s) for s in list_steps(session, person.id)]
+        linked = usn_known(session, person.id)
         explainers = [
             ExplainerExport(
                 role_name=role.name, body=ex.body, status=ex.status.value,
@@ -224,6 +247,9 @@ def export(
         explainers=explainers,
         vouches_given=given,
         vouches_received=received,
+        target=target_out,
+        roadmap=roadmap_out,
+        usn_linked=linked,
     )
 
 

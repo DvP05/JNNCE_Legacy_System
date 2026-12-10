@@ -614,3 +614,14 @@ The college server runs the whole platform in Docker (Postgres, API, web, HTTPS 
 ## Pilot
 
 Department staff import graduates, send claim invites and approve claims from the staff page. The step-by-step guide is [docs/pilot-runbook.md](docs/pilot-runbook.md); data handling is described in [docs/privacy.md](docs/privacy.md).
+
+## Proctor loop
+
+Current students pick a target role, see what seniors who reached it had (Gap Radar), keep a roadmap, and can share it with their proctor. Proctors, named on a department sheet, see their mentees' shared paths and log when they have discussed one. Sharing is off by default and can be withdrawn at any time.
+
+* **Staff:** load the proctor sheet in the staff console, section "07 — Proctors" (template: `backend/app/proctor/templates/proctors.csv`, sample: `sample-proctors.csv`). The import refuses to save while any row has an error.
+* **Students:** "My path" on `/me`.
+* **Proctors:** the "Proctor" link in the header, `/proctor`. Access is by the email on the sheet.
+* **Demo copy:** `python -m app.seed --demo` adds 32 fake students, 4 proctors and their mentees (never on production). See "Run a demo copy" in [deploy/README.md](deploy/README.md) and follow [docs/demo-script.md](docs/demo-script.md).
+* **Privacy:** see "Proctor sharing" in [docs/privacy.md](docs/privacy.md).
+* **Design:** [docs/superpowers/specs/2026-12-10-phase-5-proctor-loop-design.md](docs/superpowers/specs/2026-12-10-phase-5-proctor-loop-design.md).

@@ -120,6 +120,8 @@ def test_me_after_login(client, outbox):
         "account": {"email": "student@example.com", "role": "member"},
         "person": None,
         "claim_pending": False,
+        "is_student": False,
+        "is_proctor": False,
     }
 
 

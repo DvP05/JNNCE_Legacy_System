@@ -117,6 +117,27 @@ Both are on the "My profile" page (`/me`) under "Your data".
 - Erase: "Delete my profile and data", then type your email to confirm (`DELETE /api/me`). This deletes the account, profile, events, skills links and sign-in tokens. Consent rows are kept but detached from you (anonymised), with the withdrawal time set.
 - Vocabulary entities you created (for example a new company or course name) are shared and are kept after erasure; they are not linked to you any more.
 
+## Proctor sharing (Phase 5)
+
+Current students can pick a target role, see the "Gap Radar" (what seniors who reached that role had along the way), keep a personal roadmap, and choose to share it with their proctor. Proctors are the faculty mentors named on the department's proctor sheet.
+
+- **Off by default, and withdrawable at once.** Nothing is shared until the student turns on "Share with my proctor" on `/me`. The choice is stored in the consent ledger as the purpose `proctor_sharing`. Turning it off withdraws that consent, and the proctor's views stop showing the student from their next request: an open detail page stops showing them the next time it loads or the proctor acts on it (it then reads "This student has stopped sharing.").
+- **What a proctor sees about a student who shares:** the student's account display name next to the name on the sheet, the target role, the top 3 gaps (leaving out anything already in the roadmap), the roadmap with its status and notes, how many steps are done out of the total, and "Last updated their path". The gap rows come from the role page's own lists, so they never show a number or percentage the role page does not (K = 5 applies as everywhere else). Gaps are shown as "x% of seniors who became ... had ...", never as a score or grade for the student.
+- **"Last updated their path" is not login tracking.** It is the date the student last changed their target or roadmap, and it is only shown while they are sharing. It does not record when they signed in, how often, or what they looked at; the sharing consent covers it.
+- **A mentee who does not share** appears to the proctor only as the name and batch the department put on the sheet, with "Not shared yet". The proctor learns nothing else about them, not even whether they have an account.
+- **The only thing a proctor can write is "Mark as discussed"** (today's date), and "Not my mentee" to detach a student who is not theirs. There is no messaging, tasks or editing of a student's path.
+- **USNs are staff-only data.**
+  - The USN a student types (or the one the department already holds from the graduate import) is used only to match them to a row on the proctor sheet. It is never shown to other students, on any public page, in `/api/me`, or on the proctor's screens; the student is not shown it back either.
+  - A typed USN cannot equal a USN already linked to another person in the branch ("This USN is already linked; ask your department."), so one student cannot take another's place.
+  - A typed USN is kept only while the student shares: turning sharing off deletes it (a USN the department holds is kept), and sharing again asks for it again. While sharing, the student can replace it with "Change USN".
+  - A student who is matched to the wrong proctor can be removed by that proctor with "Not my mentee". That records a block that a re-import of the sheet does not clear; staff can clear it from the Proctors section.
+  - `proctor_mentee.usn` is stored in plain text, like the contact USN. It is staff-only data: the proctor's own screens and API responses do not include it.
+- **Who can be a proctor.** Access is by the email on the proctor sheet; there is no extra account role. Anyone else, and any non-matching account, gets "not found". Staff can look at what any proctor sees (shared data only, read-only, cannot mark discussions).
+- **Staff counts** are numbers only: proctors, mentees, matched students, students with a target, students sharing, and discussions in the last 30 days.
+- **Export** (`/me` "Download my data") includes the target role, the roadmap and whether a USN is linked.
+- **Erasure removes everything.** "Delete my profile and data" deletes the student's target, roadmap steps, typed USN and blocks. If the department holds a USN for the student, any proctor-sheet row with that USN is deleted and the USN goes onto the erased-USN suppression list (the same keyed list as Phase 4), so importing the sheet again skips it as "Erased — skipped". A USN the student only typed themselves is just deleted: it is never suppressed and never removes a sheet row, because it may belong to someone else. As elsewhere, an erased student can remain in nightly backups for up to 14 days.
+- **Demo data.** `python -m app.seed --demo` creates only made-up `@example.com` accounts and is refused when `ENV=production`. Run it only on a separate demo copy (see `deploy/README.md`).
+
 ## Before any deployment
 
 - Choose an email provider and set the SMTP credentials (`EMAIL_BACKEND=smtp`, see "Email (SMTP)"). Dev uses the `console` or `file` email backend.

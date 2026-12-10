@@ -182,6 +182,10 @@ export type Me = {
   person: PersonOut | null;
   /** True while a claim awaits staff approval: the record is read-only. */
   claim_pending: boolean;
+  /** A current student (batch year this year or later): gets My path. */
+  is_student?: boolean;
+  /** The account's email is on the department's proctor sheet. */
+  is_proctor?: boolean;
 };
 
 export type ProfileCreate = {
@@ -630,4 +634,216 @@ export type PilotStats = {
   signups_no_profile: number;
   weekly_active: number;
   views_7d: Record<string, number>;
+  students_with_target: number;
+  students_sharing: number;
+  discussions_30d: number;
 };
+
+// ---------------------------------------------------------------- my path (students)
+
+export type GapList = "courses" | "internships" | "skills" | "project_domains";
+
+/** One row of the target role's page, marked against the student's own record. */
+export type GapItem = {
+  list: GapList;
+  key: string;
+  entity_id: number;
+  name: string;
+  people: number;
+  share: number;
+  has: boolean;
+  in_roadmap: boolean;
+};
+
+/**
+ * No target yet: target_role_key is null. Too few seniors on the target:
+ * available is false and notice says why. Rows only ever come from the role page.
+ */
+export type GapRadarResult = {
+  target_role_key: string | null;
+  target_role_name: string | null;
+  available: boolean;
+  notice: string | null;
+  cohort_size: number | null;
+  items: GapItem[];
+  gaps: GapItem[];
+  top_gaps: GapItem[];
+};
+
+export type StepStatus = "planned" | "doing" | "done";
+
+export type RoadmapStep = {
+  id: number;
+  title: string;
+  entity_id: number | null;
+  kind: string | null;
+  status: StepStatus;
+  note: string | null;
+  position: number;
+  done_at: string | null;
+};
+
+export type RoadmapCreate = { title: string; entity_id?: number | null; kind?: string | null; note?: string | null };
+export type RoadmapPatch = { title?: string; status?: StepStatus; note?: string | null };
+
+/** The USN itself is never sent back, only whether one is known and where it came from. */
+export type ShareState = {
+  sharing: boolean;
+  usn_known: boolean;
+  usn_source: "department" | "you" | null;
+  proctor_name: string | null;
+  notice: string | null;
+};
+
+export function getMyPath(): Promise<GapRadarResult> {
+  return request("/api/me/path");
+}
+
+/** Roles with enough seniors to aim for. */
+export function listTargetRoles(): Promise<RoleSummary[]> {
+  return request("/api/me/path/roles");
+}
+
+export async function setTarget(role_key: string): Promise<void> {
+  await request("/api/me/path/target", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role_key }),
+  });
+}
+
+export function listRoadmap(): Promise<RoadmapStep[]> {
+  return request("/api/me/roadmap");
+}
+
+export function addRoadmapStep(body: RoadmapCreate): Promise<RoadmapStep> {
+  return postJson("/api/me/roadmap", body);
+}
+
+export function updateRoadmapStep(id: number, body: RoadmapPatch): Promise<RoadmapStep> {
+  return request(`/api/me/roadmap/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Returns the whole roadmap in its new order. */
+export function moveRoadmapStep(id: number, direction: "up" | "down"): Promise<RoadmapStep[]> {
+  return postJson(`/api/me/roadmap/${id}/move`, { direction });
+}
+
+export async function deleteRoadmapStep(id: number): Promise<void> {
+  await request(`/api/me/roadmap/${id}`, { method: "DELETE" });
+}
+
+export function getShare(): Promise<ShareState> {
+  return request("/api/me/share");
+}
+
+export function setShare(sharing: boolean, usn?: string): Promise<ShareState> {
+  return request("/api/me/share", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(usn ? { sharing, usn } : { sharing }),
+  });
+}
+
+// ---------------------------------------------------------------- proctors
+
+export type MenteeFilter = "shared" | "not_shared" | "not_discussed_30d";
+
+/**
+ * One mentee as their proctor sees them. A non-sharing mentee carries only the
+ * sheet's name and batch (shared false, everything else null).
+ */
+export type MenteeRow = {
+  mentee_id: number;
+  mentee_name: string;
+  batch_year: number | null;
+  shared: boolean;
+  display_name: string | null;
+  target_role_name: string | null;
+  /** "Target has too few seniors yet" when the target role can't be shown. */
+  target_note: string | null;
+  top_gaps: GapItem[] | null;
+  steps_done: number | null;
+  steps_total: number | null;
+  last_updated: string | null;
+  last_discussed_at: string | null;
+};
+
+export type MenteeDetail = {
+  row: MenteeRow;
+  radar: GapRadarResult | null;
+  roadmap: RoadmapStep[] | null;
+};
+
+export type ProctorSummary = { id: number; name: string; email: string; mentees: number };
+
+export type ProctorImportResult = {
+  proctors: number;
+  mentees: number;
+  matched_students: number;
+  skipped_erased: number;
+  errors: RowError[];
+  /** False on a preview, and on a commit refused because rows have errors. */
+  committed: boolean;
+};
+
+export type ProctorTemplate = "proctors.csv" | "sample-proctors.csv";
+
+function filterQuery(filter?: MenteeFilter | null): string {
+  return filter ? `?${new URLSearchParams({ filter })}` : "";
+}
+
+export function listProctorMentees(filter?: MenteeFilter | null): Promise<MenteeRow[]> {
+  return request(`/api/proctor/mentees${filterQuery(filter)}`);
+}
+
+export function getProctorMentee(id: number): Promise<MenteeDetail> {
+  return request(`/api/proctor/mentees/${id}`);
+}
+
+export async function markDiscussed(id: number): Promise<void> {
+  await postJson(`/api/proctor/mentees/${id}/discussed`, {});
+}
+
+/** Detaches a sharing student from this proctor's list (409 when none is linked). */
+export async function notMyMentee(id: number): Promise<void> {
+  await postJson(`/api/proctor/mentees/${id}/not-mine`, {});
+}
+
+/** Staff: exactly what that proctor sees. */
+export function staffProctorView(proctorId: number, filter?: MenteeFilter | null): Promise<MenteeRow[]> {
+  return request(`/api/staff/proctors/${proctorId}/view${filterQuery(filter)}`);
+}
+
+export function staffProctorMentee(proctorId: number, menteeId: number): Promise<MenteeDetail> {
+  return request(`/api/staff/proctors/${proctorId}/mentees/${menteeId}`);
+}
+
+export function proctorTemplateUrl(name: ProctorTemplate): string {
+  return `/api/staff/proctor-import/template/${name}`;
+}
+
+export function previewProctorImport(files: File[]): Promise<ProctorImportResult> {
+  return postFiles("/api/staff/proctor-import/preview", files);
+}
+
+/** Refused (committed false, nothing saved) while any row has errors. */
+export function commitProctorImport(files: File[]): Promise<ProctorImportResult> {
+  return postFiles("/api/staff/proctor-import/commit", files);
+}
+
+/** A student a proctor marked "Not my mentee". No USN or email. */
+export type ProctorBlockOut = { person_id: number; display_name: string };
+
+export function listProctorBlocks(proctorId: number): Promise<ProctorBlockOut[]> {
+  return request(`/api/staff/proctors/${proctorId}/blocks`);
+}
+
+/** Undoes a "Not my mentee": the student matches that proctor's sheet again. */
+export async function clearProctorBlock(proctorId: number, personId: number): Promise<void> {
+  await request(`/api/staff/proctors/${proctorId}/blocks/${personId}`, { method: "DELETE" });
+}

@@ -7,6 +7,7 @@ from openpyxl import Workbook
 
 from app.config import settings
 from app.models import (
+    Branch,
     Event,
     EventKind,
     EventSkill,
@@ -17,12 +18,15 @@ from app.models import (
     Person,
     PersonContact,
     PersonOrigin,
+    StudentUsn,
     Verification,
     Visibility,
 )
 from app.pilot.importer import EVENT_COLUMNS, PEOPLE_COLUMNS, parse_upload
 from app.pilot.usn import usn_hmac
-from tests.conftest import attach_account
+from sqlalchemy.orm import Session
+
+from tests.conftest import attach_account, test_engine
 from tests.test_pathway_service import make_branch
 
 P_HEAD = PEOPLE_COLUMNS
@@ -445,3 +449,42 @@ def test_people_only_reimport_keeps_non_outcome_events(staff_client, session):
     asha = session.query(Person).filter_by(display_name="Asha Rao").one()
     got = sorted(e.kind.value for e in session.query(Event).filter_by(person_id=asha.id))
     assert got == ["internship", "job"]
+
+
+def test_department_usn_replaces_typed_student_usn(staff_client, session):
+    from tests.test_pathway_service import make_person
+
+    b = session.query(Branch).filter_by(code="CSE").one()
+    typer = make_person(session, b, "Typer", batch_year=2030)
+    keep = make_person(session, b, "Keeper", batch_year=2030)
+    session.add(StudentUsn(person_id=typer.id, branch_id=b.id, usn="4JN19CS001"))
+    session.add(StudentUsn(person_id=keep.id, branch_id=b.id, usn="4JN19CS099"))
+    session.commit()
+    preview(staff_client, files(GOOD, GOOD_EVENTS))
+    assert session.query(StudentUsn).count() == 2  # preview writes nothing
+    commit(staff_client, files(GOOD, GOOD_EVENTS))
+    with Session(test_engine) as other:
+        assert other.query(StudentUsn).filter_by(usn="4JN19CS001").count() == 0
+        assert other.query(StudentUsn).filter_by(person_id=keep.id).count() == 1
+        holder = other.query(PersonContact).filter_by(usn="4JN19CS001").one()
+        assert holder.person_id != typer.id
+
+
+def test_typed_usn_survives_failed_import(staff_client, session, monkeypatch):
+    from app.pilot import importer
+    from tests.test_pathway_service import make_person
+
+    b = session.query(Branch).filter_by(code="CSE").one()
+    typer = make_person(session, b, "Typer", batch_year=2030)
+    session.add(StudentUsn(person_id=typer.id, branch_id=b.id, usn="4JN19CS001"))
+    session.commit()
+
+    def boom(*a, **k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(importer, "_write_events", boom)
+    with pytest.raises(RuntimeError):
+        staff_client.post("/api/staff/import/commit", files=files(GOOD, GOOD_EVENTS))
+    with Session(test_engine) as other:
+        assert other.query(StudentUsn).filter_by(usn="4JN19CS001").count() == 1
+        assert other.query(PersonContact).count() == 0

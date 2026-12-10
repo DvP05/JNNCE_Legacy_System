@@ -33,6 +33,7 @@ from app.models import (
     Person,
     PersonContact,
     PersonOrigin,
+    StudentUsn,
     Verification,
     Visibility,
 )
@@ -707,6 +708,12 @@ def commit_import(
                 )
                 session.add(person)
                 session.flush()
+                # Department data wins: a USN someone else only typed is released.
+                session.execute(
+                    delete(StudentUsn).where(
+                        StudentUsn.branch_id == branch.id, StudentUsn.usn == item.usn
+                    )
+                )
                 session.add(
                     PersonContact(
                         person_id=person.id, branch_id=branch.id, usn=item.usn, email=row["email"]
