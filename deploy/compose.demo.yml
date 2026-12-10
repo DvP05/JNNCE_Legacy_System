@@ -1,0 +1,9 @@
+# DEMO COPY ONLY. Never use this file on the production server or with the production database.
+# Used on top of compose.yml:
+#   docker compose -f compose.yml -f compose.demo.yml up -d --build
+# compose.yml pins ENV=production for the api; a demo copy needs ENV=development so that the
+# file email backend works and `python -m app.seed --demo` is allowed to run.
+services:
+  api:
+    environment:
+      ENV: development

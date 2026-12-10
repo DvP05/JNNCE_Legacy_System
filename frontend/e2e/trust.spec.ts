@@ -65,7 +65,7 @@ test("vouch, claim and explainer flows", async ({ browser }, testInfo) => {
     // (1) Staff signs in and finds a seed person to hand over.
     const staff = await newUser(browser, testInfo, staffEmail);
     contexts.push(staff.ctx);
-    await staff.page.goto("/staff");
+    await staff.page.goto("/staff", { waitUntil: "networkidle" }); // the page must be hydrated before it is typed into
     await expect(
       staff.page.getByRole("heading", { name: "Staff console" }),
     ).toBeVisible();
@@ -99,7 +99,7 @@ test("vouch, claim and explainer flows", async ({ browser }, testInfo) => {
     let person: StaffPerson | null = null;
     let roleName = "";
     for (const [i, cand] of candidates.slice(0, 15).entries()) {
-      await staff.page.goto("/staff");
+      await staff.page.goto("/staff", { waitUntil: "networkidle" }); // the page must be hydrated before it is typed into
       await staff.page.getByLabel("Person ID").fill(String(cand.person_id));
       await staff.page.getByRole("button", { name: "Create claim link" }).click();
       const claimInput = staff.page.getByRole("textbox", { name: "Claim link", exact: true });
@@ -194,7 +194,7 @@ test("vouch, claim and explainer flows", async ({ browser }, testInfo) => {
     await bPage.getByRole("button", { name: "Send for review" }).click();
     await expect(bPage.getByText("Sent for review")).toBeVisible();
 
-    await staff.page.goto("/staff");
+    await staff.page.goto("/staff", { waitUntil: "networkidle" }); // the page must be hydrated before it is typed into
     const item = staff.page
       .getByRole("listitem")
       .filter({ hasText: `E2E ${stamp}` });
@@ -216,7 +216,7 @@ test("vouch, claim and explainer flows", async ({ browser }, testInfo) => {
     // (5) Mobile layout of the three trust pages was checked above for /staff,
     // /claim and /vouch; recheck /staff after the lists changed.
     if (mobile) {
-      await staff.page.goto("/staff");
+      await staff.page.goto("/staff", { waitUntil: "networkidle" }); // the page must be hydrated before it is typed into
       expect(await scrollWidth(staff.page)).toBeLessThanOrEqual(375);
     }
   } finally {

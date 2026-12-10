@@ -46,11 +46,13 @@ test("pilot: import, invite, claim, approve, go public", async ({ browser }, inf
     await staff.goto("/staff");
     await expect(staff.getByRole("heading", { name: "Staff console" })).toBeVisible();
 
-    await staff.getByLabel("Spreadsheet (.xlsx or .csv)").setInputFiles(SAMPLE);
-    await staff.getByRole("button", { name: "Preview", exact: true }).click();
+    // The staff page also has the proctor-sheet import (section 07): stay inside the graduates import.
+    const grads = staff.locator("section[aria-labelledby=import-h]");
+    await grads.getByLabel("Spreadsheet (.xlsx or .csv)").setInputFiles(SAMPLE);
+    await grads.getByRole("button", { name: "Preview", exact: true }).click();
     await expect(staff.getByText("Held back (fix errors)")).toBeVisible();
     await expect(staff.getByRole("heading", { name: /^Problems to fix/ })).toHaveCount(0);
-    const commit = staff.getByRole("button", { name: /^Import \d+ rows?$/ });
+    const commit = grads.getByRole("button", { name: /^Import \d+ rows?$/ });
     if (await commit.isEnabled()) {
       await commit.click();
       await expect(staff.getByRole("status").filter({ hasText: /^Imported / })).toBeVisible();
@@ -140,9 +142,9 @@ test("pilot: import, invite, claim, approve, go public", async ({ browser }, inf
     await expect(inv.getByRole("cell", { name: ERASED, exact: true })).toHaveCount(0);
 
     await staff.reload();
-    await staff.getByLabel("Spreadsheet (.xlsx or .csv)").setInputFiles(SAMPLE);
-    await staff.getByRole("button", { name: "Preview", exact: true }).click();
-    const erasedSkipped = staff
+    await grads.getByLabel("Spreadsheet (.xlsx or .csv)").setInputFiles(SAMPLE);
+    await grads.getByRole("button", { name: "Preview", exact: true }).click();
+    const erasedSkipped = grads
       .getByText("Erased — skipped", { exact: true })
       .locator("xpath=preceding-sibling::p");
     await expect(erasedSkipped).toHaveText("1");
