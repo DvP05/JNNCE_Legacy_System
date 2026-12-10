@@ -1,0 +1,144 @@
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.auth.deps import current_staff
+from app.db import get_session
+from app.models import Account, Proctor, ProctorBlock, ProctorMentee
+from app.proctor.matching import current_proctor
+from app.proctor.views import (
+    MenteeDetail,
+    MenteeFilter,
+    MenteeRow,
+    mentee_detail,
+    mentee_rows,
+    own_mentee,
+    sharing_person,
+)
+
+NO_LINK = "No student account is linked to this mentee."
+
+router = APIRouter(prefix="/api/proctor")
+staff_router = APIRouter(prefix="/api/staff/proctors")
+
+
+def _mentee_or_404(session: Session, proctor_id: int, mentee_id: int) -> ProctorMentee:
+    mentee = own_mentee(session, proctor_id, mentee_id)
+    if mentee is None:
+        raise HTTPException(status_code=404, detail="Mentee not found.")
+    return mentee
+
+
+@router.get("/mentees", response_model=list[MenteeRow])
+def list_mentees(
+    filter: MenteeFilter | None = None,
+    proctor: Proctor = Depends(current_proctor),
+    session: Session = Depends(get_session),
+) -> list[MenteeRow]:
+    return mentee_rows(session, proctor.id, filter)
+
+
+@router.get("/mentees/{mentee_id}", response_model=MenteeDetail)
+def get_mentee(
+    mentee_id: int,
+    proctor: Proctor = Depends(current_proctor),
+    session: Session = Depends(get_session),
+) -> MenteeDetail:
+    return mentee_detail(session, _mentee_or_404(session, proctor.id, mentee_id))
+
+
+@router.post("/mentees/{mentee_id}/discussed", status_code=204)
+def mark_discussed(
+    mentee_id: int,
+    proctor: Proctor = Depends(current_proctor),
+    session: Session = Depends(get_session),
+) -> Response:
+    mentee = _mentee_or_404(session, proctor.id, mentee_id)
+    mentee.last_discussed_at = datetime.now(UTC)
+    session.commit()
+    return Response(status_code=204)
+
+
+@router.post("/mentees/{mentee_id}/not-mine", status_code=204)
+def not_mine(
+    mentee_id: int,
+    proctor: Proctor = Depends(current_proctor),
+    session: Session = Depends(get_session),
+) -> Response:
+    mentee = _mentee_or_404(session, proctor.id, mentee_id)
+    # Only a sharing match is visible to the proctor; answering differently for a
+    # linked-but-private student would reveal that an account exists.
+    person = sharing_person(session, mentee)
+    if person is None:
+        raise HTTPException(status_code=409, detail=NO_LINK)
+    session.add(ProctorBlock(proctor_id=proctor.id, person_id=person.id))
+    session.commit()
+    return Response(status_code=204)
+
+
+class ProctorSummary(BaseModel):
+    id: int
+    name: str
+    email: str
+    mentees: int
+
+
+def _proctor_or_404(session: Session, proctor_id: int) -> Proctor:
+    proctor = session.get(Proctor, proctor_id)
+    if proctor is None:
+        raise HTTPException(status_code=404, detail="Proctor not found.")
+    return proctor
+
+
+@staff_router.get("", response_model=list[ProctorSummary])
+def staff_proctors(
+    _: Account = Depends(current_staff),
+    session: Session = Depends(get_session),
+) -> list[ProctorSummary]:
+    rows = session.execute(
+        select(Proctor, func.count(ProctorMentee.id))
+        .outerjoin(ProctorMentee, ProctorMentee.proctor_id == Proctor.id)
+        .group_by(Proctor.id)
+        .order_by(Proctor.name, Proctor.id)
+    ).all()
+    return [ProctorSummary(id=p.id, name=p.name, email=p.email, mentees=n) for p, n in rows]
+
+
+@staff_router.get("/{proctor_id}/view", response_model=list[MenteeRow])
+def staff_view(
+    proctor_id: int,
+    filter: MenteeFilter | None = None,
+    _: Account = Depends(current_staff),
+    session: Session = Depends(get_session),
+) -> list[MenteeRow]:
+    proctor = _proctor_or_404(session, proctor_id)
+    return mentee_rows(session, proctor.id, filter)
+
+
+@staff_router.get("/{proctor_id}/mentees/{mentee_id}", response_model=MenteeDetail)
+def staff_mentee(
+    proctor_id: int,
+    mentee_id: int,
+    _: Account = Depends(current_staff),
+    session: Session = Depends(get_session),
+) -> MenteeDetail:
+    proctor = _proctor_or_404(session, proctor_id)
+    return mentee_detail(session, _mentee_or_404(session, proctor.id, mentee_id))
+
+
+@staff_router.delete("/{proctor_id}/blocks/{person_id}", status_code=204)
+def staff_clear_block(
+    proctor_id: int,
+    person_id: int,
+    _: Account = Depends(current_staff),
+    session: Session = Depends(get_session),
+) -> Response:
+    block = session.get(ProctorBlock, (proctor_id, person_id))
+    if block is None:
+        raise HTTPException(status_code=404, detail="Block not found.")
+    session.delete(block)
+    session.commit()
+    return Response(status_code=204)
