@@ -97,3 +97,41 @@ def test_refuses_in_production(monkeypatch):
     monkeypatch.setattr("sys.argv", ["seed", "--demo"])
     with pytest.raises(SystemExit):
         seed.main()
+
+
+def test_growth_demo_cards_and_letters_idempotent(session, demo):
+    from app.growth.cards import public_card
+    from app.growth.letters import for_role
+    from app.models import LetterStatus, TimeCapsuleLetter
+    from app.seed import DEMO_ALUMNI, seed_growth_demo
+
+    assert seed_growth_demo(session) == {"alumni": 2, "letters": 3}
+    session.commit()
+
+    def snap():
+        return (
+            session.scalar(select(func.count()).select_from(Account)),
+            session.scalar(select(func.count()).select_from(Consent)),
+            session.scalar(select(func.count()).select_from(TimeCapsuleLetter)),
+        )
+
+    first = snap()
+    seed_growth_demo(session)
+    session.commit()
+    assert snap() == first
+
+    for *_, slug in DEMO_ALUMNI:
+        assert public_card(session, slug).slug == slug
+    letters = session.scalars(select(TimeCapsuleLetter)).all()
+    assert len(letters) == 3 and {lt.status for lt in letters} == {LetterStatus.published}
+    assert sorted(lt.open_semester for lt in letters) == [3, 5, 7]
+
+    student = session.scalar(select(Account).where(Account.email == "student01@example.com"))
+    out = for_role(session, student, "software-engineer")
+    assert len(out.letters) + (1 if out.teaser else 0) >= 1
+
+
+def test_step_titles_say_learn_not_get(session, demo):
+    titles = session.scalars(select(RoadmapStep.title)).all()
+    assert titles and not any(t.startswith("Get ") for t in titles)
+    assert any(t.startswith("Learn ") for t in titles)

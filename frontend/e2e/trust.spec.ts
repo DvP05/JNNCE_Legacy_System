@@ -189,10 +189,12 @@ test("vouch, claim and explainer flows", async ({ browser }, testInfo) => {
     // (4) B writes an explainer; staff publishes it; it shows on the role page.
     const body = `E2E ${stamp}: ${"I start with standup, then pair on tickets and review code. ".repeat(2)}`;
     await bPage.goto("/me");
-    await bPage.getByLabel("Role", { exact: true }).selectOption({ label: roleName });
-    await bPage.getByLabel("Your day").fill(body);
-    await bPage.getByRole("button", { name: "Send for review" }).click();
-    await expect(bPage.getByText("Sent for review")).toBeVisible();
+    // The alumnus also has a letters form with a "Role" field and a "Send for review" button: stay in the explainer section.
+    const explainerForm = bPage.locator("section#explainers");
+    await explainerForm.getByLabel("Role", { exact: true }).selectOption({ label: roleName });
+    await explainerForm.getByLabel("Your day").fill(body);
+    await explainerForm.getByRole("button", { name: "Send for review" }).click();
+    await expect(explainerForm.getByText("Sent for review")).toBeVisible();
 
     await staff.page.goto("/staff", { waitUntil: "networkidle" }); // the page must be hydrated before it is typed into
     const item = staff.page

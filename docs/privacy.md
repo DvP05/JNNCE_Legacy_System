@@ -136,7 +136,30 @@ Current students can pick a target role, see the "Gap Radar" (what seniors who r
 - **Staff counts** are numbers only: proctors, mentees, matched students, students with a target, students sharing, and discussions in the last 30 days.
 - **Export** (`/me` "Download my data") includes the target role, the roadmap and whether a USN is linked.
 - **Erasure removes everything.** "Delete my profile and data" deletes the student's target, roadmap steps, typed USN and blocks. If the department holds a USN for the student, any proctor-sheet row with that USN is deleted and the USN goes onto the erased-USN suppression list (the same keyed list as Phase 4), so importing the sheet again skips it as "Erased — skipped". A USN the student only typed themselves is just deleted: it is never suppressed and never removes a sheet row, because it may belong to someone else. As elsewhere, an erased student can remain in nightly backups for up to 14 days.
-- **Demo data.** `python -m app.seed --demo` creates only made-up `@example.com` accounts and is refused when `ENV=production`. Run it only on a separate demo copy (see `deploy/README.md`).
+- **Demo data.** `python -m app.seed --demo` creates only made-up `@example.com` accounts (including two public alumni with cards and three published letters for the Phase 6 demo) and is refused when `ENV=production`. Run it only on a separate demo copy (see `deploy/README.md`).
+
+## Legacy Cards (Phase 6)
+
+A Legacy Card is a one-page, shareable summary an alumnus can hand to juniors ("Walked it first. Juniors are following."). It is never created for anyone who has not already chosen to be public.
+
+- **Who gets one.** A claimed alumnus (graduation year before this year, with an account, in CSE (Data Science), claim not pending) whose profile is **shown publicly** (`public_campus`, the same consent as the seniors lists) and who has at least one outcome event (job, higher studies or another path). The card is on once they qualify and can be turned off at any time with "Show my card" on `/me`. Anyone else is shown a plain reason and no link.
+- **What the card shows, and nothing else.** The display name, "Class of {year} · CSE (Data Science)", and the first outcome only: role and company, or "Higher studies — {program}", or "Other path". On a job card it may add "{N} juniors are aiming for {role}", only when N is 5 or more (K = 5 as everywhere else). No email, USN, other timeline events, skills or contact details. These are the alumnus's own details, already public on the role pages by their choice.
+- **The link is unlisted, not private.** The address is `/card/{slug}` with a random 10-character slug stored on the person. It cannot be guessed or listed, and the page and share image are marked `noindex`. Anyone who is given the link can open it, and the alumnus decides who gets it: the "Copy link", "Share on WhatsApp" and "Download image" buttons only carry the card URL or image.
+- **Turning it off.** Switching the card off, switching the profile to private, or erasing the profile makes the link return "not found" at once, with the same answer as for an unknown slug. Switching it on again issues a **new** slug, so an old link never comes back.
+- **Limits we cannot control.** A copy of the share image or a link preview already cached by WhatsApp, LinkedIn or a search tool may stay visible on their side after the card is turned off, and the image route may show the old card for up to an hour. Anyone who was shown the card can also screenshot it.
+- **Abuse limit.** The public card endpoint is rate limited per IP address (`CARD_PER_IP_PER_MINUTE`, 60 a minute by default) so slugs cannot be tried in bulk.
+- **Export and erasure.** "Download my data" includes the card state and, while the card is on, its link. "Delete my profile and data" deletes the slug and the card.
+
+## Letters (Phase 6)
+
+A time-capsule letter is a short note (up to 1,200 characters, plain text) from an alumnus to juniors, locked until the reader reaches a chosen semester.
+
+- **Who can write.** A counted alumnus (the same rule as role explainers: pre-loaded, staff-verified or vouched for), claim not pending, writing about a role they actually held. At most 3 live (pending or published) letters each. They can delete their own letters at any time.
+- **Staff review first.** Nothing is shown until staff publish it from "08 — Letters" on `/staff`. Staff see the letter text, the author's name and batch, and the author's email (so they can follow up); a rejected letter is shown to nobody.
+- **Who can read.** Only signed-in current students (graduating this year or later, claim not pending). A letter opens when the student's current semester reaches its "opens in semester" (worked out from graduation year and today's date: August starts the odd semester). It appears on the role page ("Letters from seniors") and in the student's "My path" for their target role. Alumni, other accounts and signed-out visitors see only a line saying seniors leave letters for juniors who sign in as a student.
+- **No counts for locked letters.** A student with letters still locked sees only "More letters from seniors open in later semesters." There is no number of letters or authors, so a small count cannot point at a person. A letter whose author has since become private is still shown, but without a name (see below).
+- **How the author is named.** By display name only if the author's profile is public; otherwise "A CSE (Data Science) senior, Class of {year}". An author who stops counting (for example a withdrawn vouch) or no longer holds the role stops being shown.
+- **Export and erasure.** "Download my data" includes the author's own letters and their status. "Delete my profile and data" deletes every letter with the profile.
 
 ## Before any deployment
 
