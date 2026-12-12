@@ -1,5 +1,5 @@
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -18,6 +18,7 @@ from app.models import (
     SingleUseLink,
     StudentTarget,
     StudentUsn,
+    TimeCapsuleLetter,
 )
 from app.pilot.usn import usn_hmac
 
@@ -67,6 +68,10 @@ def erase_path_data(session: Session, person_id: int) -> None:
     session.execute(delete(RoadmapStep).where(RoadmapStep.person_id == person_id))
     session.execute(delete(StudentTarget).where(StudentTarget.person_id == person_id))
     session.execute(delete(StudentUsn).where(StudentUsn.person_id == person_id))
+    session.execute(
+        delete(TimeCapsuleLetter).where(TimeCapsuleLetter.author_person_id == person_id)
+    )
+    session.execute(update(Person).where(Person.id == person_id).values(card_slug=None))
 
 
 def erase_imported_person(session: Session, staff: Account, person_id: int, confirm: str) -> None:

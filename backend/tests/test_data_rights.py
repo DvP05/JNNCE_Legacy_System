@@ -24,7 +24,7 @@ def test_export_contains_everything(member_client, make_member_client, session):
     assert r.status_code == 200
     assert r.headers["content-disposition"] == 'attachment; filename="legacy-export.json"'
     body = r.json()
-    assert set(body) == {"account", "person", "events", "consents", "explainers", "vouches_given", "vouches_received", "target", "roadmap", "usn_linked"}
+    assert set(body) == {"account", "person", "events", "consents", "explainers", "vouches_given", "vouches_received", "target", "roadmap", "usn_linked", "letters", "card"}
     assert body["account"]["email"] == "member@example.com"
     assert set(body["account"]) == {"email", "role", "created_at", "last_login_at", "adult_attested_at"}
     assert body["account"]["adult_attested_at"] is not None

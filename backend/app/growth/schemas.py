@@ -1,4 +1,6 @@
-from pydantic import BaseModel
+from datetime import datetime
+
+from pydantic import BaseModel, Field
 
 
 class CardOut(BaseModel):
@@ -23,3 +25,52 @@ class MyCardOut(BaseModel):
 
 class CardEnabledBody(BaseModel):
     enabled: bool
+
+
+class LetterIn(BaseModel):
+    role_key: str
+    open_semester: int = Field(ge=1, le=8)
+    body: str
+
+
+class LetterOut(BaseModel):
+    id: int
+    role_key: str
+    role_name: str
+    open_semester: int
+    body: str
+    status: str
+    created_at: datetime
+
+
+class LetterRoleOut(BaseModel):
+    role_key: str
+    role_name: str
+
+
+class ReaderLetterOut(BaseModel):
+    id: int
+    open_semester: int
+    body: str
+    byline: str
+
+
+class ReaderLettersOut(BaseModel):
+    letters: list[ReaderLetterOut]
+    teaser: str | None = None
+    note: str | None = None
+
+
+class StaffLetterOut(BaseModel):
+    id: int
+    role_key: str
+    role_name: str
+    open_semester: int
+    body: str
+    status: str
+    created_at: datetime
+    decided_at: datetime | None
+    author_person_id: int
+    author_display_name: str
+    author_batch_year: int
+    email: str | None

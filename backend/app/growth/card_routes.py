@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.auth.deps import current_account
@@ -14,11 +14,15 @@ me_router = APIRouter(prefix="/api/me")
 
 
 @router.get("/{slug}", response_model=CardOut, dependencies=[rate_limited(CARD_PER_IP, client_ip)])
-def get_card(slug: str, session: Session = Depends(get_session)) -> CardOut:
+def get_card(
+    slug: str, response: Response, session: Session = Depends(get_session)
+) -> CardOut:
     try:
-        return cards.public_card(session, slug)
+        out = cards.public_card(session, slug)
     except LookupError:
         raise HTTPException(status_code=404, detail="Card not found.") from None
+    response.headers["Cache-Control"] = "no-store"  # a turned-off card must go dark at once
+    return out
 
 
 @me_router.get("/card", response_model=MyCardOut)
