@@ -27,13 +27,20 @@ TODAY = date(2026, 12, 10)
 
 
 def test_current_semester_boundaries():
-    assert current_semester(2027, date(2026, 12, 10)) == 5
-    # brief asserted 4 here, but the ruled formula (Jan-Jul: 8 - 2*years_left) gives 6
+    assert current_semester(2027, date(2026, 12, 10)) == 7
     assert current_semester(2027, date(2026, 7, 31)) == 6
-    assert current_semester(2027, date(2026, 8, 1)) == 5
+    assert current_semester(2027, date(2026, 8, 1)) == 7  # monotonic across Jul->Aug
     assert current_semester(2026, date(2026, 3, 1)) == 8
+    assert current_semester(2028, date(2026, 12, 1)) == 5
+    assert current_semester(2029, date(2026, 8, 20)) == 3
     assert current_semester(2031, date(2026, 12, 1)) == 1  # clamp
     assert current_semester(2020, date(2026, 12, 1)) == 8  # clamp
+
+
+def test_current_semester_never_decreases_over_a_year():
+    sems = [current_semester(2027, date(2026, m, 15)) for m in range(1, 13)]
+    sems += [current_semester(2027, date(2027, m, 15)) for m in range(1, 13)]
+    assert sems == sorted(sems)
 
 
 def _ev(session, p, kind, role=None, company=None, program=None, start=None, end=None, sem=None):

@@ -42,7 +42,7 @@ def is_alumnus(session: Session, person: Person, today: date | None = None) -> b
 def current_semester(batch_year: int, today: date | None = None) -> int:
     t = _today(today)
     years_left = batch_year - t.year
-    sem = 8 - 2 * years_left - 1 if t.month >= 8 else 8 - 2 * years_left
+    sem = 7 - 2 * (years_left - 1) if t.month >= 8 else 8 - 2 * years_left
     return max(1, min(8, sem))
 
 
