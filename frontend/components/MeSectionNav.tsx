@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-export type MeSectionId = "profile" | "path" | "timeline" | "trust" | "explainers" | "data";
+export type MeSectionId = "profile" | "path" | "timeline" | "trust" | "explainers" | "card" | "data";
 export type MeSectionLink = { id: MeSectionId; label: string };
 
 export const ME_SECTIONS: readonly MeSectionLink[] = [
@@ -9,6 +9,7 @@ export const ME_SECTIONS: readonly MeSectionLink[] = [
   { id: "timeline", label: "Timeline" },
   { id: "trust", label: "Trust" },
   { id: "explainers", label: "Explainers" },
+  { id: "card", label: "Your Legacy Card" },
   { id: "data", label: "Your data" },
 ];
 

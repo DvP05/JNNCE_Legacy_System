@@ -9,6 +9,7 @@ import { PendingLinkResume } from "@/components/PendingLinkResume";
 import { ProfileForm, VisibilitySwitch } from "@/components/ProfileForm";
 import { TimelineEditor } from "@/components/TimelineEditor";
 import { TrustStatus } from "@/components/TrustStatus";
+import { YourCard } from "@/components/YourCard";
 import { Card } from "@/components/ui/Card";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { Page } from "@/components/ui/Page";
@@ -16,6 +17,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import type {
   EventOut,
   GapRadarResult,
+  MyCardOut,
   MyExplainer,
   RoadmapStep,
   RoleOption,
@@ -25,6 +27,7 @@ import type {
 } from "@/lib/api";
 import { getMe, serverFetch } from "@/lib/session";
 import { branchLabel } from "@/lib/branches";
+import { NOT_ALUMNUS } from "@/lib/card";
 
 export const dynamic = "force-dynamic";
 
@@ -85,6 +88,12 @@ export default async function MePage() {
         ])
       : null;
 
+  // The card is for alumni; a current student's "not an alumnus" answer hides the section.
+  const card = person
+    ? await serverFetch<MyCardOut>("/api/me/card").catch((): MyCardOut | null => null)
+    : null;
+  const showCard = card !== null && (card.eligible || card.enabled || card.reason !== NOT_ALUMNUS);
+
   const showExplainers = roles.length > 0 || mine.length > 0;
   const present: MeSectionId[] = person
     ? [
@@ -93,6 +102,7 @@ export default async function MePage() {
         "timeline",
         ...(trust ? (["trust"] as const) : []),
         ...(showExplainers ? (["explainers"] as const) : []),
+        ...(showCard ? (["card"] as const) : []),
         "data",
       ]
     : ["profile", "data"];
@@ -153,6 +163,11 @@ export default async function MePage() {
                       batchYear={person.batch_year}
                       pending={pending}
                     />
+                  </Section>
+                )}
+                {showCard && card && (
+                  <Section id="card" n={n("card")} title="Share your first step">
+                    <YourCard initial={card} pending={pending} />
                   </Section>
                 )}
                 {data}

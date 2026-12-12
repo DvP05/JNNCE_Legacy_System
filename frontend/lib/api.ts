@@ -848,3 +848,35 @@ export function listProctorBlocks(proctorId: number): Promise<ProctorBlockOut[]>
 export async function clearProctorBlock(proctorId: number, personId: number): Promise<void> {
   await request(`/api/staff/proctors/${proctorId}/blocks/${personId}`, { method: "DELETE" });
 }
+
+/** A public Legacy Card: the alumnus's own first outcome, nothing else. */
+export type CardOut = {
+  display_name: string;
+  batch_year: number;
+  branch_short: string;
+  outcome_kind: "job" | "higher_study" | "other_outcome";
+  role_name: string | null;
+  company_name: string | null;
+  program_name: string | null;
+  /** Current students aiming for this role; null unless a job card with at least 5. */
+  juniors: number | null;
+  slug: string;
+};
+
+export type MyCardOut = {
+  eligible: boolean;
+  enabled: boolean;
+  /** Why there is no card (ineligible only). */
+  reason: string | null;
+  url: string | null;
+  card: CardOut | null;
+};
+
+/** Turn the card on or off. Turning it off kills the link; turning it on issues a new one. */
+export function setCardEnabled(enabled: boolean): Promise<MyCardOut> {
+  return request("/api/me/card", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+}

@@ -3,6 +3,7 @@
 import { cookies, headers as requestHeaders } from "next/headers";
 import {
   ApiError,
+  type CardOut,
   parseError,
   type Me,
   type PathwayResult,
@@ -88,4 +89,21 @@ export async function getMe(): Promise<Me | null> {
 export function searchEntities(q: string, limit = 50): Promise<SearchHit[]> {
   const qs = new URLSearchParams({ q, branch_code: PILOT_BRANCH.code, limit: String(limit) });
   return serverFetch(`/api/search?${qs}`);
+}
+
+/** The public card behind a slug (404 when unknown, ineligible or turned off). Never cached. */
+export function getCard(slug: string): Promise<CardOut> {
+  return serverFetch(`/api/cards/${encodeURIComponent(slug)}`, { cache: "no-store" });
+}
+
+/**
+ * Same card for the share image. No cookies or request headers, so the image route stays
+ * cacheable; its own one-hour revalidate bounds how long a turned-off card's image can linger.
+ */
+export async function getCardForImage(slug: string): Promise<CardOut> {
+  const res = await fetch(`${API_ORIGIN}/api/cards/${encodeURIComponent(slug)}`, {
+    next: { revalidate: 3600 },
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as CardOut;
 }
