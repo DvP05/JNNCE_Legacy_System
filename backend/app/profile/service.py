@@ -134,6 +134,8 @@ def update_profile(session: Session, account: Account, payload: ProfilePatch) ->
             _grant(session, account, person, ConsentPurpose.public_campus_listing)
     if payload.visibility is not None:
         person.visibility = payload.visibility
+        if payload.visibility != Visibility.public_campus:
+            person.card_slug = None  # going private ends the card link for good
         if payload.visibility == Visibility.aggregate_only:
             active = _active_listing(session, person.id)
             if active is not None:

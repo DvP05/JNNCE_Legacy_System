@@ -12,6 +12,9 @@ from app.claims.routes import router as claims_router
 from app.config import production_problems, settings
 from app.db import get_session
 from app.explainers.routes import router as explainers_router
+from app.growth.card_routes import me_router as card_me_router
+from app.growth.card_routes import router as card_router
+from app.growth.letter_routes import router as letter_router
 from app.path.routes import me_router as path_me_router
 from app.path.routes import router as path_router
 from app.pathway.routes import router as pathway_router
@@ -99,6 +102,9 @@ def create_app() -> FastAPI:
     app.include_router(proctor_router)
     app.include_router(proctor_staff_router)
     app.include_router(proctor_import_router)
+    app.include_router(card_router)
+    app.include_router(card_me_router)
+    app.include_router(letter_router)
 
     return app
 

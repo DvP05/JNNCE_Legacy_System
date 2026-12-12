@@ -106,7 +106,7 @@ A demo copy lets you show the proctor loop to faculty with made-up students, pro
    docker compose -f compose.yml -f compose.demo.yml exec api python -m app.seed --demo
    ```
 
-   It prints `Proctor demo ready: ...` with the counts. On a fresh database it first loads the usual 120 sample graduates, then adds 4 proctors (`proctor1@example.com` to `proctor4@example.com`), 32 students (`student01@example.com` to `student32@example.com`) and their mentee sheet.
+   It prints `Proctor demo ready: ...` with the counts. On a fresh database it first loads the usual 120 sample graduates, then adds 4 proctors (`proctor1@example.com` to `proctor4@example.com`), 32 students (`student01@example.com` to `student32@example.com`) and their mentee sheet. It also adds 2 public alumni (`alumni1@example.com`, `alumni2@example.com`) with Legacy Cards and 3 published letters, and prints `Growth demo ready: ...`.
 5. Read a sign-in link (demo logins have no email inbox). After asking for the link on the sign-in page, print the newest outbox file. This one-liner works in bash, cmd and PowerShell (including Windows PowerShell 5.1):
 
    ```

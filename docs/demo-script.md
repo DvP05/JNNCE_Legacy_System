@@ -94,3 +94,22 @@ Close with privacy ([docs/privacy.md](privacy.md), "Proctor sharing"): "Off by d
 - **`student06` already shares.** Someone ran the script before. Pick `student12`, `student19`, `student25`, `student29` or `student32` instead (their proctors are `proctor2` to `proctor4`), or reset the demo copy ("Run a demo copy" in [deploy/README.md](../deploy/README.md)).
 - **The role you want is missing from the list.** Only roles reached by five or more seniors are offered; pick another.
 - **After the talk:** this copy has fake data only, but still do not connect it to anything real. Remove it with `docker compose -f compose.yml -f compose.demo.yml down -v` as described in the deploy README.
+
+---
+
+## Optional add-on: cards and letters (4 minutes)
+
+Run it after section 7, or on its own. It uses the two demo alumni and three demo letters that `python -m app.seed --demo` adds.
+
+| Role | Email | Who they are |
+| --- | --- | --- |
+| Alumnus | `alumni1@example.com` | Meera Hegde, Software Engineer at Zoho, public, two letters (Sem 3 and Sem 5) |
+| Alumnus | `alumni2@example.com` | Rohan Bhat, Data Analyst at Swiggy, public, one letter (Sem 7) |
+
+Sign in the way described at the top. Both demo alumni already have a profile.
+
+1. **The card, signed out (1 minute).** Open `/card/demoalumni01` in the private window without signing in. Say: "This is what an alumnus can hand to a junior: name, class, first job, nothing else. No email, no USN, no timeline." Open `/card/demoalumni01/opengraph-image` to show the share image that WhatsApp displays.
+2. **Turning it off (1 minute).** Sign in as `alumni2@example.com`, open `/me`, section "Your Legacy Card". Show the preview and press **Copy link**. Switch **Show my card** off, reload `/card/demoalumni02` in the other window: "not found". Say: "The alumnus decides. Switching it back on gives a new link, so the old one never returns." After the demo, switch it back on if you want the card for next time (the new link replaces `/card/demoalumni02`).
+3. **Letters (2 minutes).** As `alumni1@example.com`, open "Leave a letter for juniors": write a short letter for Sem 5 and press **Send for review**. Sign in as `demo-staff@example.com`, open **Staff**, "08 — Letters" and press **Publish**. Then sign in as any demo student (for example `student01@example.com`) and open the Software Engineer role page: "Letters from seniors" shows the letters that have opened for their semester, and a line that more open later. Say: "Staff review everything first, and a letter stays locked until the student reaches the semester."
+
+Reset by re-running `python -m app.seed --demo` (it restores the two cards and three letters); letters you added stay until you delete them.

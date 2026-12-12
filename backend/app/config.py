@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     search_per_ip_per_minute: int = 60
     claim_per_ip_per_10min: int = 20
     vouch_per_ip_per_10min: int = 20
+    card_per_ip_per_minute: int = 60
 
     @field_validator("allowed_origins", "admin_emails", mode="before")
     @classmethod

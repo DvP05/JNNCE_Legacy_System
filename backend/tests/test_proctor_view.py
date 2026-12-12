@@ -348,9 +348,12 @@ def test_staff_views_equal_proctor_views(session, make_member_client, monkeypatc
         {"id": w["a"].id, "name": "Dr Rao", "email": "rao@example.com", "mentees": 3},
         {"id": w["bp"].id, "name": "Dr Iyer", "email": "iyer@example.com", "mentees": 1},
     ]
-    assert staff.get(f"/api/staff/proctors/{w['a'].id}/view").json() == \
+    def _plain(rows):
+        return [{k: v for k, v in r.items() if k != "typed_usn_match"} for r in rows]
+
+    assert _plain(staff.get(f"/api/staff/proctors/{w['a'].id}/view").json()) == \
         rao.get("/api/proctor/mentees").json()
-    assert staff.get(f"/api/staff/proctors/{w['a'].id}/view", params={"filter": "shared"}).json() == \
+    assert _plain(staff.get(f"/api/staff/proctors/{w['a'].id}/view", params={"filter": "shared"}).json()) == \
         rao.get("/api/proctor/mentees", params={"filter": "shared"}).json()
     for usn in ("4JN22CD001", "4JN22CD002", "4JN22CD003"):
         mid = _mentee(session, usn).id

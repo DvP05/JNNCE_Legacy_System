@@ -772,6 +772,8 @@ export type MenteeRow = {
   steps_total: number | null;
   last_updated: string | null;
   last_discussed_at: string | null;
+  /** Staff view only: the USN this mentee typed matches the sheet, so it can be released. */
+  typed_usn_match?: boolean;
 };
 
 export type MenteeDetail = {
@@ -847,4 +849,90 @@ export function listProctorBlocks(proctorId: number): Promise<ProctorBlockOut[]>
 /** Undoes a "Not my mentee": the student matches that proctor's sheet again. */
 export async function clearProctorBlock(proctorId: number, personId: number): Promise<void> {
   await request(`/api/staff/proctors/${proctorId}/blocks/${personId}`, { method: "DELETE" });
+}
+
+/** A public Legacy Card: the alumnus's own first outcome, nothing else. */
+export type CardOut = {
+  display_name: string;
+  batch_year: number;
+  branch_short: string;
+  outcome_kind: "job" | "higher_study" | "other_outcome";
+  role_name: string | null;
+  company_name: string | null;
+  program_name: string | null;
+  /** Current students aiming for this role; null unless a job card with at least 5. */
+  juniors: number | null;
+  slug: string;
+};
+
+export type MyCardOut = {
+  eligible: boolean;
+  enabled: boolean;
+  /** Why there is no card (ineligible only). */
+  reason: string | null;
+  url: string | null;
+  card: CardOut | null;
+};
+
+/** Turn the card on or off. Turning it off kills the link; turning it on issues a new one. */
+export function setCardEnabled(enabled: boolean): Promise<MyCardOut> {
+  return request("/api/me/card", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+/** Staff: frees the USN a sharing mentee typed so the sheet's own USN can match again (409 when none). */
+export async function releaseTypedUsn(proctorId: number, menteeId: number): Promise<void> {
+  await postJson(`/api/staff/proctors/${proctorId}/mentees/${menteeId}/release-usn`, {});
+}
+
+export type LetterStatus = "pending" | "published" | "rejected";
+
+export type MyLetter = {
+  id: number;
+  role_key: string;
+  role_name: string;
+  open_semester: number;
+  body: string;
+  status: LetterStatus;
+  created_at: string;
+};
+
+export type StaffLetter = MyLetter & {
+  decided_at: string | null;
+  author_person_id: number;
+  author_display_name: string;
+  author_batch_year: number;
+  email: string | null;
+};
+
+export type ReaderLetter = { id: number; open_semester: number; body: string; byline: string };
+
+/** What a viewer sees under a role: open letters, plus a teaser or note exactly as the API words them. */
+export type ReaderLetters = {
+  letters: ReaderLetter[];
+  teaser: string | null;
+  note: string | null;
+};
+
+export function listLetterRoles(): Promise<RoleOption[]> {
+  return request("/api/me/letters/roles");
+}
+
+export function writeLetter(role_key: string, open_semester: number, body: string): Promise<MyLetter> {
+  return postJson("/api/me/letters", { role_key, open_semester, body });
+}
+
+export async function deleteLetter(id: number): Promise<void> {
+  await request(`/api/me/letters/${id}`, { method: "DELETE" });
+}
+
+export async function publishLetter(id: number): Promise<void> {
+  await postJson(`/api/staff/letters/${id}/publish`, {});
+}
+
+export async function rejectLetter(id: number): Promise<void> {
+  await postJson(`/api/staff/letters/${id}/reject`, {});
 }

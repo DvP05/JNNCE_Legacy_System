@@ -8,7 +8,17 @@ from sqlalchemy.orm import Session
 from app.auth import session as auth_session
 from app.auth.deps import current_account
 from app.db import get_session
-from app.models import Account, Entity, Person, RoleExplainer, StudentTarget, Vouch
+from app.config import settings
+from app.growth.alumni import is_alumnus
+from app.models import (
+    Account,
+    Entity,
+    Person,
+    RoleExplainer,
+    StudentTarget,
+    TimeCapsuleLetter,
+    Vouch,
+)
 from app.path.roadmap import list_steps, step_out
 from app.path.schemas import RoadmapStepOut
 from app.path.sharing import usn_known
@@ -159,6 +169,20 @@ class TargetExport(BaseModel):
     updated_at: datetime
 
 
+class LetterExport(BaseModel):
+    role_name: str
+    open_semester: int
+    body: str
+    status: str
+    created_at: datetime
+    decided_at: datetime | None
+
+
+class CardExport(BaseModel):
+    enabled: bool
+    url: str | None = None
+
+
 class ExportOut(BaseModel):
     account: AccountExport
     person: PersonOut | None
@@ -170,6 +194,8 @@ class ExportOut(BaseModel):
     target: TargetExport | None = None
     roadmap: list[RoadmapStepOut] = []
     usn_linked: bool = False
+    letters: list[LetterExport] = []
+    card: CardExport = CardExport(enabled=False)
 
 
 @router.get("/export", response_model=ExportOut)
@@ -190,6 +216,8 @@ def export(
     target_out: TargetExport | None = None
     roadmap_out: list[RoadmapStepOut] = []
     linked = False
+    letters_out: list[LetterExport] = []
+    card_out = CardExport(enabled=False)
     if person:
         tgt = session.get(StudentTarget, person.id)
         role = session.get(Entity, tgt.role_entity_id) if tgt else None
@@ -211,6 +239,26 @@ def export(
                 .order_by(RoleExplainer.created_at, RoleExplainer.id)
             ).all()
         ]
+        letters_out = [
+            LetterExport(
+                role_name=role.name, open_semester=lt.open_semester, body=lt.body,
+                status=lt.status.value, created_at=lt.created_at, decided_at=lt.decided_at,
+            )
+            for lt, role in session.execute(
+                select(TimeCapsuleLetter, Entity)
+                .join(Entity, Entity.id == TimeCapsuleLetter.role_entity_id)
+                .where(TimeCapsuleLetter.author_person_id == person.id)
+                .order_by(TimeCapsuleLetter.created_at, TimeCapsuleLetter.id)
+            ).all()
+        ]
+        # The owner's own link, only while the card is live (never a stale slug).
+        on = person.card_enabled and is_alumnus(session, person)
+        card_out = CardExport(
+            enabled=on,
+            url=f"{settings.public_base_url}/card/{person.card_slug}"
+            if on and person.card_slug
+            else None,
+        )
         given = [
             VouchGivenExport(
                 vouchee_display_name=name, created_at=v.created_at, withdrawn_at=v.withdrawn_at
@@ -250,6 +298,8 @@ def export(
         target=target_out,
         roadmap=roadmap_out,
         usn_linked=linked,
+        letters=letters_out,
+        card=card_out,
     )
 
 

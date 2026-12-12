@@ -9,6 +9,8 @@ import { PendingLinkResume } from "@/components/PendingLinkResume";
 import { ProfileForm, VisibilitySwitch } from "@/components/ProfileForm";
 import { TimelineEditor } from "@/components/TimelineEditor";
 import { TrustStatus } from "@/components/TrustStatus";
+import { YourCard } from "@/components/YourCard";
+import { YourLetters } from "@/components/YourLetters";
 import { Card } from "@/components/ui/Card";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { Page } from "@/components/ui/Page";
@@ -16,15 +18,19 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import type {
   EventOut,
   GapRadarResult,
+  MyCardOut,
   MyExplainer,
+  MyLetter,
   RoadmapStep,
   RoleOption,
+  ReaderLetters,
   ShareState,
   TrustOut,
   VouchGiven,
 } from "@/lib/api";
 import { getMe, serverFetch } from "@/lib/session";
 import { branchLabel } from "@/lib/branches";
+import { showCardSection } from "@/lib/card";
 
 export const dynamic = "force-dynamic";
 
@@ -85,6 +91,27 @@ export default async function MePage() {
         ])
       : null;
 
+  // The card is for alumni; a current student's "not an alumnus" answer hides the section.
+  const card = person
+    ? await serverFetch<MyCardOut>("/api/me/card").catch((): MyCardOut | null => null)
+    : null;
+  const showCard = showCardSection(card);
+
+  // Letters: alumni write them (the API lists no roles to anyone else); students read their target's.
+  const [letterRoles, myLetters] = person
+    ? await Promise.all([
+        serverFetch<RoleOption[]>("/api/me/letters/roles").catch((): RoleOption[] => []),
+        serverFetch<MyLetter[]>("/api/me/letters").catch((): MyLetter[] => []),
+      ])
+    : [[], []];
+  const showLetters = letterRoles.length > 0 || myLetters.length > 0;
+  const targetKey = path?.[0].target_role_key ?? null;
+  const targetLetters = targetKey
+    ? await serverFetch<ReaderLetters>(`/api/roles/${encodeURIComponent(targetKey)}/letters`).catch(
+        (): ReaderLetters | null => null,
+      )
+    : null;
+
   const showExplainers = roles.length > 0 || mine.length > 0;
   const present: MeSectionId[] = person
     ? [
@@ -93,6 +120,8 @@ export default async function MePage() {
         "timeline",
         ...(trust ? (["trust"] as const) : []),
         ...(showExplainers ? (["explainers"] as const) : []),
+        ...(showLetters ? (["letters"] as const) : []),
+        ...(showCard ? (["card"] as const) : []),
         "data",
       ]
     : ["profile", "data"];
@@ -134,7 +163,13 @@ export default async function MePage() {
                 </Section>
                 {path && (
                   <Section id="path" n={n("path")} title="Where you're heading">
-                    <MyPath radar={path[0]} steps={path[1]} share={path[2]} pending={pending} />
+                    <MyPath
+                      radar={path[0]}
+                      steps={path[1]}
+                      share={path[2]}
+                      letters={targetLetters}
+                      pending={pending}
+                    />
                   </Section>
                 )}
                 <Section id="timeline" n={n("timeline")} title="Your timeline">
@@ -153,6 +188,21 @@ export default async function MePage() {
                       batchYear={person.batch_year}
                       pending={pending}
                     />
+                  </Section>
+                )}
+                {showLetters && (
+                  <Section id="letters" n={n("letters")} title="Leave a letter for juniors">
+                    <YourLetters
+                      roles={letterRoles}
+                      mine={myLetters}
+                      batchYear={person.batch_year}
+                      pending={pending}
+                    />
+                  </Section>
+                )}
+                {showCard && card && (
+                  <Section id="card" n={n("card")} title="Share your first step">
+                    <YourCard initial={card} pending={pending} />
                   </Section>
                 )}
                 {data}

@@ -3,6 +3,7 @@
 import { cookies, headers as requestHeaders } from "next/headers";
 import {
   ApiError,
+  type CardOut,
   parseError,
   type Me,
   type PathwayResult,
@@ -88,4 +89,31 @@ export async function getMe(): Promise<Me | null> {
 export function searchEntities(q: string, limit = 50): Promise<SearchHit[]> {
   const qs = new URLSearchParams({ q, branch_code: PILOT_BRANCH.code, limit: String(limit) });
   return serverFetch(`/api/search?${qs}`);
+}
+
+/** The public card behind a slug (404 when unknown, ineligible or turned off). Never cached. */
+export function getCard(slug: string): Promise<CardOut> {
+  return serverFetch(`/api/cards/${encodeURIComponent(slug)}`, { cache: "no-store" });
+}
+
+/**
+ * Same card for the share image, or null when there is none to draw: unknown (404), rate
+ * limited (429) or the API failing. No cookies; the visitor's address is forwarded so the
+ * rate limit counts them and not this server. A turned-off card's image can linger at most
+ * one revalidate hour.
+ */
+export async function getCardForImage(slug: string): Promise<CardOut | null> {
+  const headers = new Headers();
+  const forwarded = (await requestHeaders()).get("x-forwarded-for");
+  if (forwarded) headers.set("x-forwarded-for", forwarded);
+  try {
+    const res = await fetch(`${API_ORIGIN}/api/cards/${encodeURIComponent(slug)}`, {
+      headers,
+      next: { revalidate: 3600 },
+    });
+    if (res.status !== 200) return null;
+    return (await res.json()) as CardOut;
+  } catch {
+    return null;
+  }
 }

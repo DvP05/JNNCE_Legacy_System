@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { gapSentence } from "@/components/GapRadar";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -70,7 +70,17 @@ function Name({
   );
 }
 
-function SharedRow({ row, level, onOpen }: { row: MenteeRow; level: 2 | 3; onOpen?: (id: number) => void }) {
+function SharedRow({
+  row,
+  level,
+  onOpen,
+  action,
+}: {
+  row: MenteeRow;
+  level: 2 | 3;
+  onOpen?: (id: number) => void;
+  action?: ReactNode;
+}) {
   const note = signedInNote(row);
   const role = row.target_role_name;
   const gaps = (row.top_gaps ?? []).slice(0, 3);
@@ -119,6 +129,7 @@ function SharedRow({ row, level, onOpen }: { row: MenteeRow; level: 2 | 3; onOpe
         </span>
         <span suppressHydrationWarning>{discussedLabel(row.last_discussed_at)}</span>
       </p>
+      {action && <div className="flex flex-wrap items-center gap-2 md:col-span-2">{action}</div>}
     </Card>
   );
 }
@@ -144,11 +155,14 @@ export function ProctorMentees({
   initial,
   load = listProctorMentees,
   onOpen,
+  action,
   headingLevel = 2,
 }: {
   initial: MenteeRow[];
   load?: (filter: MenteeFilter | null) => Promise<MenteeRow[]>;
   onOpen?: (id: number) => void;
+  /** Extra controls under a shared row (staff only); `reload` refetches the list with the current filter. */
+  action?: (row: MenteeRow, reload: () => Promise<void>) => ReactNode;
   headingLevel?: 2 | 3;
 }) {
   const [rows, setRows] = useState(initial);
@@ -223,7 +237,13 @@ export function ProctorMentees({
         <ul aria-busy={busy} className={cn("space-y-3", busy && "opacity-60")}>
           {rows.map((r) =>
             r.shared ? (
-              <SharedRow key={r.mentee_id} row={r} level={headingLevel} onOpen={onOpen} />
+              <SharedRow
+                key={r.mentee_id}
+                row={r}
+                level={headingLevel}
+                onOpen={onOpen}
+                action={action?.(r, () => choose(filter))}
+              />
             ) : (
               <HiddenRow key={r.mentee_id} row={r} level={headingLevel} onOpen={onOpen} />
             ),

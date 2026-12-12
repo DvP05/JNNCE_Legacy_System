@@ -15,9 +15,9 @@ from app.entities import resolve_entity
 from app.config import settings
 from app.models import (
     Account, Branch, Channel, CompanySegment as Seg, Consent, ConsentPurpose, Entity,
-    EntityKind as K, Event, EventKind, EventSkill, Person, PersonOrigin, Proctor,
-    ProctorMentee, RoadmapStep, StepStatus, StudentTarget, StudentUsn, Verification,
-    Visibility,
+    EntityKind as K, Event, EventKind, EventSkill, LetterStatus, Person, PersonOrigin, Proctor,
+    ProctorMentee, RoadmapStep, StepStatus, StudentTarget, StudentUsn,
+    TimeCapsuleLetter, Verification, Visibility,
 )
 from app.path.gap_radar import gap_radar, usable_target_roles
 
@@ -345,7 +345,7 @@ def seed_proctor_demo(session: Session, branch_code: str = PILOT_BRANCH_CODE) ->
             from_gaps = min(len(gaps), max(2, total - 2))
             role_name = session.get(Entity, session.get(StudentTarget, person.id).role_entity_id).name
             titles: list[tuple[str, int | None, str | None]] = [
-                (f"Get {g.name}"[:120] if g.list == "skills" else g.name[:120], g.entity_id,
+                (f"Learn {g.name}"[:120] if g.list == "skills" else g.name[:120], g.entity_id,
                  STEP_KIND[g.list]) for g in gaps[:from_gaps]]
             for extra in EXTRA_STEPS:
                 if len(titles) >= total:
@@ -363,6 +363,75 @@ def seed_proctor_demo(session: Session, branch_code: str = PILOT_BRANCH_CODE) ->
     return {"proctors": len(proctors), "students": DEMO_STUDENTS, "sharing": sharing,
             "mentees": session.scalar(select(func.count()).select_from(ProctorMentee)
                                       .where(ProctorMentee.branch_id == branch.id))}
+
+
+DEMO_ALUMNI = [  # (email, name, batch offset, role, company, card slug)
+    ("alumni1@example.com", "Meera Hegde", 3, "Software Engineer", "Zoho", "demoalumni01"),
+    ("alumni2@example.com", "Rohan Bhat", 2, "Data Analyst", "Swiggy", "demoalumni02"),
+]
+DEMO_LETTERS = [  # (alumnus index, open semester, body)
+    (0, 3, "In second year I thought the job was about knowing many languages. It was about "
+           "finishing small things. Pick one project this semester and ship it, however plain."),
+    (0, 5, "Placement season felt far away until it was suddenly here. Read two real interview "
+           "write-ups from seniors every week; it takes the fear out of the first round."),
+    (1, 7, "Most of my first year at work was reading other people's queries. The seniors who "
+           "helped me most were the ones who explained why, not just what. Find that person early."),
+]
+
+
+def seed_growth_demo(session: Session, branch_code: str = PILOT_BRANCH_CODE) -> dict:
+    """Fixed, idempotent Phase 6 demo: 2 public alumni with Legacy Cards, 3 published letters.
+
+    Only flushes; the caller commits.
+    """
+    branch = session.scalar(select(Branch).where(Branch.code == branch_code))
+    if branch is None:
+        branch = Branch(code=branch_code, name=PILOT_BRANCH_NAME)
+        session.add(branch)
+        session.flush()
+    now = datetime.now(UTC)
+    people: list[Person] = []
+    for email, name, ago, role, company, slug in DEMO_ALUMNI:
+        account = session.scalar(select(Account).where(func.lower(Account.email) == email))
+        if account is None:
+            account = Account(email=email)
+            session.add(account)
+            session.flush()
+        person = session.get(Person, account.person_id) if account.person_id else None
+        if person is None:
+            # origin=seed is base-trusted, so the alumnus counts without a vouch; claimed makes them an alumnus
+            person = Person(branch_id=branch.id, display_name=name, batch_year=now.year - ago,
+                            visibility=Visibility.public_campus, claimed=True, origin=PersonOrigin.seed)
+            session.add(person)
+            session.flush()
+            account.person_id = person.id
+        account.adult_attested_at = account.adult_attested_at or now
+        _grant_once(session, account, person, ConsentPurpose.profile_storage)
+        _grant_once(session, account, person, ConsentPurpose.public_campus_listing)
+        person.card_enabled = True
+        person.card_slug = slug
+        role_ent = resolve_entity(session, K.role, role)
+        if session.scalar(select(Event.id).where(Event.person_id == person.id,
+                                                 Event.kind == EventKind.job)) is None:
+            session.add(Event(person_id=person.id, kind=EventKind.job, entity_id=role_ent.id,
+                              title=role, org_entity_id=resolve_entity(session, K.company, company).id,
+                              channel=Channel.on_campus,
+                              start_date=date(person.batch_year, 7, 1)))
+        people.append(person)
+        session.flush()
+
+    for idx, sem, body in DEMO_LETTERS:
+        role_ent = resolve_entity(session, K.role, DEMO_ALUMNI[idx][3])
+        have = session.scalar(select(TimeCapsuleLetter.id).where(
+            TimeCapsuleLetter.author_person_id == people[idx].id,
+            TimeCapsuleLetter.role_entity_id == role_ent.id,
+            TimeCapsuleLetter.open_semester == sem))
+        if have is None:
+            session.add(TimeCapsuleLetter(author_person_id=people[idx].id, role_entity_id=role_ent.id,
+                                          open_semester=sem, body=body, status=LetterStatus.published,
+                                          decided_at=now))
+    session.flush()
+    return {"alumni": len(people), "letters": len(DEMO_LETTERS)}
 
 
 def main() -> None:
@@ -385,8 +454,10 @@ def main() -> None:
             if not has_people:
                 seed_demo(session)
             counts = seed_proctor_demo(session)
+            growth = seed_growth_demo(session)
             session.commit()
             print(f"Proctor demo ready: {counts}")
+            print(f"Growth demo ready: {growth}")
             return
         _purge_branch(session, PILOT_BRANCH_CODE)
         seed_demo(session)

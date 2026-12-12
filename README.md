@@ -625,3 +625,15 @@ Current students pick a target role, see what seniors who reached it had (Gap Ra
 * **Demo copy:** `python -m app.seed --demo` adds 32 fake students, 4 proctors and their mentees (never on production). See "Run a demo copy" in [deploy/README.md](deploy/README.md) and follow [docs/demo-script.md](docs/demo-script.md).
 * **Privacy:** see "Proctor sharing" in [docs/privacy.md](docs/privacy.md).
 * **Design:** [docs/superpowers/specs/2026-12-10-phase-5-proctor-loop-design.md](docs/superpowers/specs/2026-12-10-phase-5-proctor-loop-design.md).
+
+## Legacy Cards and letters
+
+Alumni can share what they did first, and write to the juniors who come after them. Both are opt-in and moderated.
+
+* **Legacy Card:** an alumnus who shows their profile publicly gets a one-page card at `/card/{slug}` (name, class, first role and company, or higher studies) with a share image. They copy the link, share it on WhatsApp or download the image from "Your Legacy Card" on `/me`, and can turn it off at any time (the old link then stops working).
+* **Letters:** an alumnus writes up to 3 letters to juniors, each opening in a chosen semester. Staff publish or reject them in the staff console, section "08 — Letters". Signed-in students read the letters that have opened on the role page ("Letters from seniors") and in My path.
+* **Staff release USN:** in the proctor section, staff can release a USN a student typed that is held by the wrong account.
+* **Demo copy:** `python -m app.seed --demo` also adds two public alumni (cards at `/card/demoalumni01` and `/card/demoalumni02`) and three published letters; follow the "Cards and letters" add-on in [docs/demo-script.md](docs/demo-script.md).
+* **Launch check:** `npm run launch-check` in `frontend/` runs Lighthouse on the key pages; results and the owner's phone check are in [docs/launch-check.md](docs/launch-check.md).
+* **Privacy:** see "Legacy Cards" and "Letters" in [docs/privacy.md](docs/privacy.md).
+* **Design:** [docs/superpowers/specs/2026-12-12-phase-6-growth-launch-design.md](docs/superpowers/specs/2026-12-12-phase-6-growth-launch-design.md).

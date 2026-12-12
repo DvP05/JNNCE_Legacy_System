@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExplainerList } from "@/components/ExplainerList";
+import { Letters } from "@/components/Letters";
 import { PatternList } from "@/components/PatternList";
 import { River } from "@/components/River";
 import { SetTargetButton } from "@/components/SetTargetButton";
@@ -16,6 +17,7 @@ import {
   type GapRadarResult,
   type Me,
   type PathwayResult,
+  type ReaderLetters,
   type RiverResult,
   type RoleSummary,
 } from "@/lib/api";
@@ -50,6 +52,10 @@ export default async function RolePathwayPage({
     throw e;
   }
   const index = (await rolesPromise).findIndex((r) => r.key === roleKey);
+  // Per viewer (the API reads the session cookie), so serverFetch forwards it and never caches.
+  const letters = await serverFetch<ReaderLetters>(`/api/roles/${encodeURIComponent(roleKey)}/letters`).catch(
+    (): ReaderLetters | null => null,
+  );
   const river = await riverPromise;
   const me = await mePromise;
   const student = !data.suppressed && me?.person && me.is_student ? me : null;
@@ -122,6 +128,8 @@ export default async function RolePathwayPage({
         roleName={data.role_name}
         items={(data.explainers ?? []).slice(0, 3)}
       />
+
+      {letters && <Letters data={letters} />}
 
       {data.suppressed ? (
         <SuppressedNotice cohortSize={data.cohort_size} kMin={5} />

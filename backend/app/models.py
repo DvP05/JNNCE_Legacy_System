@@ -118,6 +118,12 @@ class ExplainerStatus(enum.StrEnum):
     rejected = "rejected"
 
 
+class LetterStatus(enum.StrEnum):
+    pending = "pending"
+    published = "published"
+    rejected = "rejected"
+
+
 class StepStatus(enum.StrEnum):
     planned = "planned"
     doing = "doing"
@@ -177,6 +183,10 @@ class Person(Base):
     )
     verified_by_account_id: Mapped[int | None] = mapped_column(
         ForeignKey("account.id", ondelete="SET NULL"), nullable=True
+    )
+    card_slug: Mapped[str | None] = mapped_column(String(16), unique=True, nullable=True)
+    card_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true")
     )
 
 
@@ -626,4 +636,36 @@ class ProctorBlock(Base):
     )
     person_id: Mapped[int] = mapped_column(
         ForeignKey("person.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class TimeCapsuleLetter(Base):
+    __tablename__ = "time_capsule_letter"
+    __table_args__ = (
+        CheckConstraint(
+            "open_semester BETWEEN 1 AND 8", name="ck_time_capsule_letter_semester"
+        ),
+        Index("ix_time_capsule_letter_role_status", "role_entity_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    author_person_id: Mapped[int] = mapped_column(
+        ForeignKey("person.id", ondelete="CASCADE")
+    )
+    role_entity_id: Mapped[int] = mapped_column(ForeignKey("entity.id"))
+    open_semester: Mapped[int] = mapped_column(Integer)
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[LetterStatus] = mapped_column(
+        _enum(LetterStatus, "letter_status"),
+        default=LetterStatus.pending,
+        server_default=LetterStatus.pending.value,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    decided_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("account.id", ondelete="SET NULL"), nullable=True
     )
