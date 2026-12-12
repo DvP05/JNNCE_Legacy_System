@@ -1,8 +1,13 @@
-import type { CardOut } from "@/lib/api";
+import type { CardOut, MyCardOut } from "@/lib/api";
 import { PILOT_BRANCH } from "@/lib/branches";
 
 /** The API's reason for someone who is not an alumnus (a current student). */
 export const NOT_ALUMNUS = "Cards are for alumni.";
+/** /me shows the card section to alumni (eligible or not), never to a current student. */
+export function showCardSection(card: Pick<MyCardOut, "eligible" | "reason"> | null): boolean {
+  return card !== null && (card.eligible || card.reason !== NOT_ALUMNUS);
+}
+
 export const CARD_TAGLINE = "Walked it first. Juniors are following.";
 
 export function classLine(card: Pick<CardOut, "batch_year">): string {

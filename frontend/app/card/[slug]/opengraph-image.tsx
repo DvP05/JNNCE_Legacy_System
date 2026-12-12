@@ -1,5 +1,4 @@
 import { ImageResponse } from "next/og";
-import { ApiError } from "@/lib/api";
 import { CARD_TAGLINE, classLine, juniorsLine, outcomeLine } from "@/lib/card";
 import { getCardForImage } from "@/lib/session";
 
@@ -15,18 +14,13 @@ const MUTED = "#6a5f56";
 const PATH = "#e4572e";
 const RULE = "#e2d3c3";
 
-const CACHE = { "Cache-Control": "public, max-age=3600" };
+const CACHE = { "Cache-Control": "public, max-age=3600", "X-Robots-Tag": "noindex" };
 
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  let card;
-  try {
-    card = await getCardForImage(slug);
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) {
-      return new Response("Card not found.", { status: 404, headers: { "Cache-Control": "no-store" } });
-    }
-    throw e;
+  const card = await getCardForImage(slug);
+  if (card === null) {
+    return new Response("Card not found.", { status: 404, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
   }
   const juniors = juniorsLine(card);
   return new ImageResponse(

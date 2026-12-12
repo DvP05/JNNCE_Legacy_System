@@ -264,4 +264,27 @@ describe("StaffProctors", () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toHaveTextContent("No typed USN to release.");
   });
+
+  it("words the release plainly", async () => {
+    vi.mocked(staffProctorView).mockResolvedValue([{ ...row, typed_usn_match: true }]);
+    render(<StaffProctors proctors={proctors} />);
+    fireEvent.change(screen.getByLabelText("Proctor"), { target: { value: "1" } });
+    await screen.findByRole("button", { name: "Release Asha Kumar" });
+    expect(
+      screen.getByText(
+        "Matched by a USN the student typed. If it isn't theirs, release it: they drop off this list and must enter their USN again.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("lets staff retry after a failed release", async () => {
+    vi.mocked(staffProctorView).mockResolvedValue([{ ...row, typed_usn_match: true }]);
+    vi.mocked(releaseTypedUsn).mockRejectedValue(new ApiError(500, "boom"));
+    render(<StaffProctors proctors={proctors} />);
+    fireEvent.change(screen.getByLabelText("Proctor"), { target: { value: "1" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Release Asha Kumar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm release Asha Kumar" }));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("button", { name: "Release Asha Kumar" })).toBeEnabled();
+  });
 });

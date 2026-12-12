@@ -30,7 +30,7 @@ import type {
 } from "@/lib/api";
 import { getMe, serverFetch } from "@/lib/session";
 import { branchLabel } from "@/lib/branches";
-import { NOT_ALUMNUS } from "@/lib/card";
+import { showCardSection } from "@/lib/card";
 
 export const dynamic = "force-dynamic";
 
@@ -95,7 +95,7 @@ export default async function MePage() {
   const card = person
     ? await serverFetch<MyCardOut>("/api/me/card").catch((): MyCardOut | null => null)
     : null;
-  const showCard = card !== null && (card.eligible || card.enabled || card.reason !== NOT_ALUMNUS);
+  const showCard = showCardSection(card);
 
   // Letters: alumni write them (the API lists no roles to anyone else); students read their target's.
   const [letterRoles, myLetters] = person
@@ -192,7 +192,12 @@ export default async function MePage() {
                 )}
                 {showLetters && (
                   <Section id="letters" n={n("letters")} title="Leave a letter for juniors">
-                    <YourLetters roles={letterRoles} mine={myLetters} pending={pending} />
+                    <YourLetters
+                      roles={letterRoles}
+                      mine={myLetters}
+                      batchYear={person.batch_year}
+                      pending={pending}
+                    />
                   </Section>
                 )}
                 {showCard && card && (

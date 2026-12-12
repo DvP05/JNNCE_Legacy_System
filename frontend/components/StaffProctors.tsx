@@ -266,6 +266,7 @@ function ReleaseUsn({
       await reload();
     } catch (e) {
       setError(errorMessage(e, "Couldn't release this USN — try again."));
+    } finally {
       setBusy(false);
     }
   }
@@ -273,7 +274,8 @@ function ReleaseUsn({
   return (
     <>
       <p className="w-full text-sm text-ink-muted">
-        The USN they typed matches the sheet. Release it and the sheet&apos;s own USN can attach.
+        Matched by a USN the student typed. If it isn&apos;t theirs, release it: they drop off this list and
+        must enter their USN again.
       </p>
       <InlineConfirm
         subject={row.mentee_name}

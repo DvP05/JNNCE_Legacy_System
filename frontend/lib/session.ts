@@ -97,13 +97,23 @@ export function getCard(slug: string): Promise<CardOut> {
 }
 
 /**
- * Same card for the share image. No cookies or request headers, so the image route stays
- * cacheable; its own one-hour revalidate bounds how long a turned-off card's image can linger.
+ * Same card for the share image, or null when there is none to draw: unknown (404), rate
+ * limited (429) or the API failing. No cookies; the visitor's address is forwarded so the
+ * rate limit counts them and not this server. A turned-off card's image can linger at most
+ * one revalidate hour.
  */
-export async function getCardForImage(slug: string): Promise<CardOut> {
-  const res = await fetch(`${API_ORIGIN}/api/cards/${encodeURIComponent(slug)}`, {
-    next: { revalidate: 3600 },
-  });
-  if (!res.ok) throw await parseError(res);
-  return (await res.json()) as CardOut;
+export async function getCardForImage(slug: string): Promise<CardOut | null> {
+  const headers = new Headers();
+  const forwarded = (await requestHeaders()).get("x-forwarded-for");
+  if (forwarded) headers.set("x-forwarded-for", forwarded);
+  try {
+    const res = await fetch(`${API_ORIGIN}/api/cards/${encodeURIComponent(slug)}`, {
+      headers,
+      next: { revalidate: 3600 },
+    });
+    if (res.status !== 200) return null;
+    return (await res.json()) as CardOut;
+  } catch {
+    return null;
+  }
 }

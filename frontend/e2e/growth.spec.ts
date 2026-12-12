@@ -142,7 +142,7 @@ test("cards and letters: share, switch off, write, publish, read by semester", a
     const roleKey = ((await (await aluPage.request.get("/api/me/letters/roles")).json()) as { role_key: string }[])[0].role_key;
     await letters.getByLabel("Opens in semester").selectOption(String(readerSem));
     await letters.getByLabel("Your letter").fill(letterText);
-    await letters.getByRole("button", { name: "Send for review" }).click();
+    await letters.getByRole("button", { name: "Send letter for review" }).click();
     await expect(letters.getByText("Sent for review")).toBeVisible();
 
     await staff.page.goto("/staff", { waitUntil: "networkidle" });

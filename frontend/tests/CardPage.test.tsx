@@ -67,6 +67,15 @@ describe("card page", () => {
     expect(notFound).toHaveBeenCalled();
   });
 
+  it("shows a calm message on 429, with a generic title", async () => {
+    getCard.mockRejectedValue(new ApiError(429, "Too many requests."));
+    render(await CardPage(params()));
+    expect(screen.getByText("This card is busy right now. Try again in a minute.")).toBeInTheDocument();
+    expect(notFound).not.toHaveBeenCalled();
+    const md = await generateMetadata(params());
+    expect(md.title).toBe("JNNCE Legacy card");
+  });
+
   it("rethrows any other failure", async () => {
     getCard.mockRejectedValue(new ApiError(500, "boom"));
     await expect(CardPage(params())).rejects.toThrow("boom");

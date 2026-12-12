@@ -18,6 +18,7 @@ import {
   type MyLetter,
   type RoleOption,
 } from "@/lib/api";
+import { PILOT_BRANCH } from "@/lib/branches";
 import { cn } from "@/lib/utils";
 
 const MAX = 1200;
@@ -32,10 +33,12 @@ const BADGE: Record<LetterStatus, { text: string; tone: BadgeTone }> = {
 export function YourLetters({
   roles,
   mine,
+  batchYear,
   pending = false,
 }: {
   roles: RoleOption[];
   mine: MyLetter[];
+  batchYear?: number;
   pending?: boolean;
 }) {
   const router = useRouter();
@@ -86,7 +89,7 @@ export function YourLetters({
           {pending && <p className="text-sm text-ink-muted">{PENDING_LOCKED}</p>}
           <fieldset disabled={pending} className="min-w-0 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field as="select" id="lt-role" label="Role" value={role} onChange={(e) => setRole(e.target.value)}>
+              <Field as="select" id="lt-role" label="Role for this letter" value={role} onChange={(e) => setRole(e.target.value)}>
                 {roles.map((r) => (
                   <option key={r.role_key} value={r.role_key}>
                     {r.role_name}
@@ -120,6 +123,9 @@ export function YourLetters({
                 }}
                 hint="Write to a junior who reaches that semester. It stays locked until then, and staff review it first. You can have 3 at a time."
               />
+              <p className="mt-1.5 text-sm text-ink-muted">
+                {`Letters show your name if your profile is public. Otherwise they read "A ${PILOT_BRANCH.short} senior, Class of ${batchYear ?? "your year"}".`}
+              </p>
               <p
                 className={cn(
                   "mt-1.5 font-mono text-xs font-medium tabular-nums tracking-[0.06em]",
@@ -136,7 +142,7 @@ export function YourLetters({
               </p>
             )}
             <Button type="submit" disabled={!canSubmit} className="w-full sm:w-auto">
-              Send for review
+              Send letter for review
             </Button>
           </fieldset>
         </form>
