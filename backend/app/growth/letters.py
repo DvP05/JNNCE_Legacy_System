@@ -6,6 +6,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.branch import PILOT_BRANCH_CODE, PILOT_BRANCH_SHORT
+from app.config import settings
 from app.growth.alumni import current_semester, is_alumnus
 from app.growth.schemas import ReaderLetterOut, ReaderLettersOut
 from app.models import (
@@ -21,6 +22,7 @@ from app.models import (
     Visibility,
 )
 from app.path.students import is_student
+from app.pathway.service import _branch, _cohort_stmt, _role_hidden
 from app.privacy import counted_person
 from app.profile.service import CLAIM_WAITING, claim_pending
 
@@ -189,7 +191,7 @@ def decide(session: Session, staff: Account, letter_id: int, status: LetterStatu
 
 def _byline(person: Person) -> str:
     if person.visibility == Visibility.public_campus:
-        return person.display_name
+        return f"{person.display_name}, Class of {person.batch_year}"
     return f"A {PILOT_BRANCH_SHORT} senior, Class of {person.batch_year}"
 
 
@@ -199,6 +201,9 @@ def reader_student(session: Session, account: Account | None) -> Person | None:
         return None
     person = session.get(Person, account.person_id)
     if person is None or not is_student(person) or claim_pending(session, person.id):
+        return None
+    code = session.scalar(select(Branch.code).where(Branch.id == person.branch_id))
+    if code != PILOT_BRANCH_CODE:
         return None
     return person
 
@@ -211,11 +216,24 @@ def for_role(
     )
     if role is None:
         raise LookupError(role_key)
+    branch = _branch(session, PILOT_BRANCH_CODE)
+    if _role_hidden(session, branch.id, role.id):  # same 404 as the role page
+        raise LookupError(role_key)
     reader = reader_student(session, account)
     if reader is None:
         return ReaderLettersOut(letters=[], teaser=None, note=SIGNED_OUT)
     sem = current_semester(reader.batch_year)
     year = datetime.now(UTC).year
+    cohort = (
+        session.scalar(
+            select(func.count()).select_from(_cohort_stmt(branch.id, role.id, False).subquery())
+        )
+        or 0
+    )
+    # Below K_MIN an anonymous byline could single someone out: public authors only.
+    public_only = (
+        (Person.visibility == Visibility.public_campus,) if cohort < settings.k_min else ()
+    )
     rows = session.execute(
         select(TimeCapsuleLetter, Person)
         .join(Person, Person.id == TimeCapsuleLetter.author_person_id)
@@ -226,6 +244,7 @@ def for_role(
             Branch.code == PILOT_BRANCH_CODE,
             Person.batch_year < year,
             counted_person(),
+            *public_only,
             exists().where(
                 Event.person_id == Person.id,
                 Event.kind == EventKind.job,

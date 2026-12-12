@@ -7,24 +7,37 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.branch import PILOT_BRANCH_SHORT
+from app.branch import PILOT_BRANCH_CODE, PILOT_BRANCH_SHORT
 from app.config import settings
 from app.growth.alumni import first_outcome, first_outcome_label, is_alumnus
 from app.growth.schemas import CardOut, MyCardOut
-from app.models import Account, ClaimRequest, ClaimStatus, EventKind, Person, StudentTarget, Visibility
+from app.models import (
+    Account,
+    Branch,
+    ClaimRequest,
+    ClaimStatus,
+    EventKind,
+    Person,
+    StudentTarget,
+    Visibility,
+)
 from app.path.students import PathError, path_person
+from app.privacy import counted_person
 from app.profile.service import CLAIM_WAITING, claim_pending
 
 K_MIN = 5
 NOT_PUBLIC = "Cards are for alumni who show their profile publicly."
 NO_OUTCOME = "Add your first job or higher studies to your timeline to get a card."
 NOT_ALUMNUS = "Cards are for alumni."
+NOT_COUNTED = "Your profile needs to be confirmed by the department before you can get a card."
 
 
 def _reason(session: Session, person: Person):
     """(reason, first outcome event); reason None means eligible (ignoring the on/off switch)."""
     if not is_alumnus(session, person):
         return NOT_ALUMNUS, None
+    if session.scalar(select(Person.id).where(Person.id == person.id, counted_person())) is None:
+        return NOT_COUNTED, None
     if person.visibility != Visibility.public_campus:
         return NOT_PUBLIC, None
     ev = first_outcome(session, person.id)
@@ -44,7 +57,9 @@ def _juniors(session: Session, role_key: str | None, role_entity_id: int | None)
         select(func.count())
         .select_from(StudentTarget)
         .join(Person, Person.id == StudentTarget.person_id)
+        .join(Branch, Branch.id == Person.branch_id)
         .where(
+            Branch.code == PILOT_BRANCH_CODE,
             StudentTarget.role_entity_id == role_entity_id,
             Person.batch_year >= year,
             ~pending.exists(),

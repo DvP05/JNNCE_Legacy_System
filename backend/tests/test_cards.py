@@ -240,3 +240,52 @@ def test_put_is_durable(session):
 def test_me_card_requires_login_and_profile(client):
     assert client.get("/api/me/card").status_code == 401
     assert client.put("/api/me/card", json={"enabled": True}, headers={"Origin": "http://localhost:3000"}).status_code == 401
+
+
+def test_uncounted_self_service_alumnus_gets_no_card(session):
+    from app.models import PersonOrigin
+
+    p = _alum(session)
+    p.origin = PersonOrigin.self_service  # not verified, not vouched: not a counted person
+    p.card_slug = "abcdefghij"
+    session.commit()
+    c = attach_account(session, p, "u@example.com")
+    me = c.get("/api/me/card").json()
+    assert me["eligible"] is False and me["card"] is None
+    assert me["reason"] == (
+        "Your profile needs to be confirmed by the department before you can get a card."
+    )
+    r = c.get("/api/cards/abcdefghij")
+    assert r.status_code == 404 and r.json() == NOT_FOUND
+
+
+def test_going_private_then_public_issues_new_slug(session):
+    p = _alum(session)
+    c = attach_account(session, p, "a@example.com")
+    old = _slug(session, c)
+    r = c.patch("/api/me/profile", json={"visibility": "aggregate_only"})
+    assert r.status_code == 200, r.text
+    with Session(test_engine) as other:
+        assert other.get(Person, p.id).card_slug is None  # cleared and committed
+    r = c.patch("/api/me/profile", json={"visibility": "public_campus", "consent_public_listing": True})
+    assert r.status_code == 200, r.text
+    new = _slug(session, c)
+    assert new != old
+    assert c.get(f"/api/cards/{old}").status_code == 404
+    assert c.get(f"/api/cards/{new}").status_code == 200
+
+
+def test_juniors_ignore_other_branches(session):
+    from app.models import Branch
+
+    p = _alum(session)
+    role = resolve_entity(session, EntityKind.role, "Software Engineer")
+    other = Branch(code="ECE", name="Electronics")
+    session.add(other)
+    session.flush()
+    for i in range(5):
+        s = make_person(session, other, f"E{i}", batch_year=YEAR + 2)
+        session.add(StudentTarget(person_id=s.id, role_entity_id=role.id))
+    session.commit()
+    c = attach_account(session, p, "a@example.com")
+    assert c.get(f"/api/cards/{_slug(session, c)}").json()["juniors"] is None

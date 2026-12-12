@@ -165,17 +165,26 @@ def test_no_teaser_when_nothing_locked_and_pending_rejected_hidden(session):
     assert out == {"letters": [], "teaser": None, "note": None}
 
 
+def _fill_cohort(session, n, role="Data Analyst"):
+    """n more counted alumni holding the role, so the cohort reaches K_MIN."""
+    for i in range(n):
+        q = make_person(session, _branch(session), f"Filler {i}", batch_year=YEAR - 3)
+        add_job(session, q, role, "Acme")
+    session.commit()
+
+
 def test_bylines(session):
     pub, a = _alum(session, "pub@example.com", "Asha Rao")
     anon, b = _alum(session, "anon@example.com", "Hidden Person", vis=Visibility.aggregate_only)
     _, s = _student(session)
     sem = current_semester(YEAR + 2)
+    _fill_cohort(session, 3)  # 5 counted people: not suppressed
     _post(a, sem, "From public.")
     _post(b, sem, "From private.")
     _publish_all(session)
     out = s.get(f"/api/roles/{ROLE}/letters").json()
     by = {x["body"]: x["byline"] for x in out["letters"]}
-    assert by["From public."] == "Asha Rao"
+    assert by["From public."] == f"Asha Rao, Class of {YEAR - 2}"
     assert by["From private."] == f"A CSE (Data Science) senior, Class of {YEAR - 2}"
     assert "Hidden Person" not in str(out)
 
@@ -308,3 +317,61 @@ def test_public_card_is_no_store(session, client):
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     assert "cache-control" not in client.get("/api/cards/zzzzzzzzzz").headers or \
         client.get("/api/cards/zzzzzzzzzz").status_code == 404
+
+
+def test_below_k_serves_only_public_authors_and_no_teaser_from_others(session):
+    _, a = _alum(session, "pub@example.com", "Asha Rao")
+    _, b = _alum(session, "anon@example.com", "Hidden Person", vis=Visibility.aggregate_only)
+    _, s = _student(session)
+    sem = current_semester(YEAR + 2)
+    assert sem < 8
+    _post(a, sem, "Public open.")
+    _post(b, sem, "Private open.")
+    _post(b, sem + 1, "Private later.")
+    _publish_all(session)
+    out = s.get(f"/api/roles/{ROLE}/letters").json()
+    assert [x["body"] for x in out["letters"]] == ["Public open."]
+    assert out["teaser"] is None  # the only locked letter is a non-public author's
+    assert "Private" not in str(out) and "Hidden" not in str(out)
+    _post(a, sem + 1, "Public later.")
+    _publish_all(session)
+    assert s.get(f"/api/roles/{ROLE}/letters").json()["teaser"] == TEASER
+
+
+def test_at_k_non_public_author_is_served_anonymously(session):
+    _, b = _alum(session, "anon@example.com", "Hidden Person", vis=Visibility.aggregate_only)
+    _fill_cohort(session, 3)
+    _, c = _alum(session, "pub@example.com", "Asha Rao")
+    _, s = _student(session)
+    _post(b, 1, "Private open.")
+    _publish_all(session)
+    out = s.get(f"/api/roles/{ROLE}/letters").json()
+    assert [x["body"] for x in out["letters"]] == ["Private open."]
+
+
+def test_hidden_role_is_404_like_the_role_page(session, client):
+    # one private person only: below K and nobody public -> the role is hidden
+    _, b = _alum(session, "anon@example.com", "Hidden Person", vis=Visibility.aggregate_only)
+    _, s = _student(session)
+    _post(b, 1, "Secret.")
+    _publish_all(session)
+    assert client.get(f"/api/branches/CSE/roles/{ROLE}/pathway").status_code == 404
+    for reader in (s, client):
+        assert reader.get(f"/api/roles/{ROLE}/letters").status_code == 404
+
+
+def test_non_cse_student_is_not_a_reader(session):
+    from app.models import Branch
+
+    _, a = _alum(session)
+    _post(a, 1, "Hi.")
+    _publish_all(session)
+    other = Branch(code="ECE", name="Electronics")
+    session.add(other)
+    session.flush()
+    sp = make_person(session, other, "Ece Stu", batch_year=YEAR + 2)
+    session.commit()
+    s = attach_account(session, sp, "ece@example.com")
+    assert s.get(f"/api/roles/{ROLE}/letters").json() == {
+        "letters": [], "teaser": None, "note": SIGNED_OUT
+    }

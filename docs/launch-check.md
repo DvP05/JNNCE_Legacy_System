@@ -30,7 +30,7 @@ LCP at most 3.0 s, TBT at most 300 ms, CLS at most 0.1, Accessibility at least 9
 | `/card/demoalumni01` | before | 99 | 100 | 666 | 104 | 0 | 296 |
 | `/card/demoalumni01` | after | 100 | 100 | 669 | 34 | 0 | 296 |
 
-**Every page meets every target on the first run, so no performance fix was made.** "Before" is that first run. "After" is a second, independent run of the same build, taken at the end of the phase to check the result holds; the differences between the two (for example TBT 121 ms against 27 ms on `/`) are run-to-run noise on a laptop, not an effect of any change. No code, font, image or bundle change was made for the launch check, and the 150 kB first-load cap still holds on every route (see the build route table in the Task 7 report: `/me` and `/staff` are the largest at 148 kB).
+**Every page meets every target on the first run, so no performance fix was made.** "Before" is that first run. "After" is a second, independent run of the same build, taken at the end of the phase to check the result holds; the differences between the two (for example TBT 121 ms against 27 ms on `/`) are run-to-run noise on a laptop, not an effect of any change. No code, font, image or bundle change was made for the launch check, and the 150 kB first-load cap still holds on every route (build route table: `/me` 148 kB, `/staff` 148 kB, `/roles` 145 kB, `/roles/[roleKey]` 146 kB, `/card/[slug]` 138 kB; `/me` and `/staff` are the largest).
 
 ## Targets still missed
 
