@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Autocomplete } from "@/components/Autocomplete";
 import { PENDING_LOCKED } from "@/components/ClaimPendingNotice";
 import { GapRadar } from "@/components/GapRadar";
+import { Letters } from "@/components/Letters";
 import { Roadmap } from "@/components/Roadmap";
 import { ShareWithProctor } from "@/components/ShareWithProctor";
 import { Button } from "@/components/ui/Button";
@@ -15,6 +16,7 @@ import {
   listTargetRoles,
   setTarget,
   type GapRadarResult,
+  type ReaderLetters,
   type RoadmapStep,
   type RoleSummary,
   type SearchHit,
@@ -114,11 +116,14 @@ export function MyPath({
   radar: initialRadar,
   steps: initialSteps,
   share,
+  letters = null,
   pending = false,
 }: {
   radar: GapRadarResult;
   steps: RoadmapStep[];
   share: ShareState;
+  /** Letters from seniors for the target role, as the API sent them. */
+  letters?: ReaderLetters | null;
   pending?: boolean;
 }) {
   const [radar, setRadar] = useState(initialRadar);
@@ -197,6 +202,8 @@ export function MyPath({
           />
         </Block>
       )}
+
+      {hasTarget && letters && <Letters data={letters} as="h3" className="min-w-0 space-y-4" />}
 
       <Block title="Your roadmap" intro="Your own plan, in the order you want to do it.">
         <Roadmap steps={steps} onStepsChange={setSteps} pending={pending} />

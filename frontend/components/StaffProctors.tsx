@@ -26,6 +26,7 @@ import {
   listProctorBlocks,
   previewProctorImport,
   proctorTemplateUrl,
+  releaseTypedUsn,
   staffProctorMentee,
   staffProctorView,
   type MenteeDetail,
@@ -240,6 +241,55 @@ function ProctorBlocks({ proctorId }: { proctorId: number }) {
   );
 }
 
+/** Frees the USN a sharing mentee typed, once it matches the sheet's own, so the sheet's can attach. */
+function ReleaseUsn({
+  proctorId,
+  row,
+  reload,
+}: {
+  proctorId: number;
+  row: MenteeRow;
+  reload: () => Promise<void>;
+}) {
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!row.typed_usn_match) return null;
+
+  async function release() {
+    setArmed(false);
+    setBusy(true);
+    setError(null);
+    try {
+      await releaseTypedUsn(proctorId, row.mentee_id);
+      await reload();
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't release this USN — try again."));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <p className="w-full text-sm text-ink-muted">
+        The USN they typed matches the sheet. Release it and the sheet&apos;s own USN can attach.
+      </p>
+      <InlineConfirm
+        subject={row.mentee_name}
+        verb="Release"
+        verbing="releasing"
+        armed={armed}
+        disabled={busy}
+        onArm={() => setArmed(true)}
+        onCancel={() => setArmed(false)}
+        onConfirm={() => void release()}
+      />
+      <FormError className="w-full">{error}</FormError>
+    </>
+  );
+}
+
 /** Pick a proctor and see exactly what they see, read-only. */
 function ProctorLens({ proctors }: { proctors: ProctorSummary[] }) {
   const [chosen, setChosen] = useState<number | null>(null);
@@ -361,6 +411,9 @@ function ProctorLens({ proctors }: { proctors: ProctorSummary[] }) {
               headingLevel={3}
               load={(f: MenteeFilter | null) => staffProctorView(proctor.id, f)}
               onOpen={(id) => void openMentee(id)}
+              action={(r, reload) => (
+                <ReleaseUsn key={r.mentee_id} proctorId={proctor.id} row={r} reload={reload} />
+              )}
             />
           </div>
           <ProctorBlocks key={proctor.id} proctorId={proctor.id} />

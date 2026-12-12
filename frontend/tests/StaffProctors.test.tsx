@@ -16,13 +16,16 @@ vi.mock("@/lib/api", async () => {
     markDiscussed: vi.fn(),
     listProctorBlocks: vi.fn(),
     clearProctorBlock: vi.fn(),
+    releaseTypedUsn: vi.fn(),
   };
 });
 
 import { StaffProctors } from "@/components/StaffProctors";
 import {
+  ApiError,
   clearProctorBlock,
   commitProctorImport,
+  releaseTypedUsn,
   listProctorBlocks,
   previewProctorImport,
   staffProctorMentee,
@@ -81,6 +84,7 @@ describe("StaffProctors", () => {
       staffProctorMentee,
       listProctorBlocks,
       clearProctorBlock,
+      releaseTypedUsn,
     ]) {
       vi.mocked(f).mockReset();
     }
@@ -231,5 +235,33 @@ describe("StaffProctors", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Back to Dr Meera Rao/ }));
     expect(await screen.findByRole("button", { name: "Shared" })).toHaveAttribute("aria-pressed", "true");
+  });
+  it("offers Release USN only on rows whose typed USN matches, and confirms first", async () => {
+    const typed: MenteeRow = { ...row, typed_usn_match: true };
+    vi.mocked(staffProctorView).mockResolvedValueOnce([typed, { ...row, mentee_id: 6, mentee_name: "Ben" }]);
+    vi.mocked(staffProctorView).mockResolvedValueOnce([{ ...typed, typed_usn_match: false }]);
+    vi.mocked(releaseTypedUsn).mockResolvedValue();
+    render(<StaffProctors proctors={proctors} />);
+    fireEvent.change(screen.getByLabelText("Proctor"), { target: { value: "1" } });
+    await screen.findByRole("button", { name: "Release Asha Kumar" });
+    expect(screen.getAllByRole("button", { name: /^Release / })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Release Asha Kumar" }));
+    expect(releaseTypedUsn).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm release Asha Kumar" }));
+    await waitFor(() => expect(releaseTypedUsn).toHaveBeenCalledWith(1, 5));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Release / })).toBeNull());
+    expect(staffProctorView).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows one alert when a release fails", async () => {
+    vi.mocked(staffProctorView).mockResolvedValue([{ ...row, typed_usn_match: true }]);
+    vi.mocked(releaseTypedUsn).mockRejectedValue(new ApiError(409, "No typed USN to release."));
+    render(<StaffProctors proctors={proctors} />);
+    fireEvent.change(screen.getByLabelText("Proctor"), { target: { value: "1" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Release Asha Kumar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm release Asha Kumar" }));
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent("No typed USN to release.");
   });
 });

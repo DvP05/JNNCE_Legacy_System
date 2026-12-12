@@ -10,6 +10,7 @@ import { ProfileForm, VisibilitySwitch } from "@/components/ProfileForm";
 import { TimelineEditor } from "@/components/TimelineEditor";
 import { TrustStatus } from "@/components/TrustStatus";
 import { YourCard } from "@/components/YourCard";
+import { YourLetters } from "@/components/YourLetters";
 import { Card } from "@/components/ui/Card";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { Page } from "@/components/ui/Page";
@@ -19,8 +20,10 @@ import type {
   GapRadarResult,
   MyCardOut,
   MyExplainer,
+  MyLetter,
   RoadmapStep,
   RoleOption,
+  ReaderLetters,
   ShareState,
   TrustOut,
   VouchGiven,
@@ -94,6 +97,21 @@ export default async function MePage() {
     : null;
   const showCard = card !== null && (card.eligible || card.enabled || card.reason !== NOT_ALUMNUS);
 
+  // Letters: alumni write them (the API lists no roles to anyone else); students read their target's.
+  const [letterRoles, myLetters] = person
+    ? await Promise.all([
+        serverFetch<RoleOption[]>("/api/me/letters/roles").catch((): RoleOption[] => []),
+        serverFetch<MyLetter[]>("/api/me/letters").catch((): MyLetter[] => []),
+      ])
+    : [[], []];
+  const showLetters = letterRoles.length > 0 || myLetters.length > 0;
+  const targetKey = path?.[0].target_role_key ?? null;
+  const targetLetters = targetKey
+    ? await serverFetch<ReaderLetters>(`/api/roles/${encodeURIComponent(targetKey)}/letters`).catch(
+        (): ReaderLetters | null => null,
+      )
+    : null;
+
   const showExplainers = roles.length > 0 || mine.length > 0;
   const present: MeSectionId[] = person
     ? [
@@ -102,6 +120,7 @@ export default async function MePage() {
         "timeline",
         ...(trust ? (["trust"] as const) : []),
         ...(showExplainers ? (["explainers"] as const) : []),
+        ...(showLetters ? (["letters"] as const) : []),
         ...(showCard ? (["card"] as const) : []),
         "data",
       ]
@@ -144,7 +163,13 @@ export default async function MePage() {
                 </Section>
                 {path && (
                   <Section id="path" n={n("path")} title="Where you're heading">
-                    <MyPath radar={path[0]} steps={path[1]} share={path[2]} pending={pending} />
+                    <MyPath
+                      radar={path[0]}
+                      steps={path[1]}
+                      share={path[2]}
+                      letters={targetLetters}
+                      pending={pending}
+                    />
                   </Section>
                 )}
                 <Section id="timeline" n={n("timeline")} title="Your timeline">
@@ -163,6 +188,11 @@ export default async function MePage() {
                       batchYear={person.batch_year}
                       pending={pending}
                     />
+                  </Section>
+                )}
+                {showLetters && (
+                  <Section id="letters" n={n("letters")} title="Leave a letter for juniors">
+                    <YourLetters roles={letterRoles} mine={myLetters} pending={pending} />
                   </Section>
                 )}
                 {showCard && card && (
