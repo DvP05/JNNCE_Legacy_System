@@ -24,10 +24,13 @@ from app.proctor.views import (
     MenteeDetail,
     MenteeFilter,
     MenteeRow,
+    StaffMenteeRow,
     mentee_detail,
     mentee_rows,
     own_mentee,
     sharing_person,
+    staff_mentee_rows,
+    typed_usn_person,
 )
 
 NO_LINK = "No student account is linked to this mentee."
@@ -134,15 +137,15 @@ def staff_proctors(
     return [ProctorSummary(id=p.id, name=p.name, email=p.email, mentees=n) for p, n in rows]
 
 
-@staff_router.get("/{proctor_id}/view", response_model=list[MenteeRow])
+@staff_router.get("/{proctor_id}/view", response_model=list[StaffMenteeRow])
 def staff_view(
     proctor_id: int,
     filter: MenteeFilter | None = None,
     _: Account = Depends(current_staff),
     session: Session = Depends(get_session),
-) -> list[MenteeRow]:
+) -> list[StaffMenteeRow]:
     proctor = _proctor_or_404(session, proctor_id)
-    return mentee_rows(session, proctor.id, filter)
+    return staff_mentee_rows(session, proctor.id, filter)
 
 
 @staff_router.get("/{proctor_id}/mentees/{mentee_id}", response_model=MenteeDetail)
@@ -154,6 +157,26 @@ def staff_mentee(
 ) -> MenteeDetail:
     proctor = _proctor_or_404(session, proctor_id)
     return mentee_detail(session, _mentee_or_404(session, proctor.id, mentee_id))
+
+
+NO_TYPED_USN = "No typed USN to release."
+
+
+@staff_router.post("/{proctor_id}/mentees/{mentee_id}/release-usn", status_code=204)
+def staff_release_usn(
+    proctor_id: int,
+    mentee_id: int,
+    _: Account = Depends(current_staff),
+    session: Session = Depends(get_session),
+) -> Response:
+    proctor = _proctor_or_404(session, proctor_id)
+    mentee = _mentee_or_404(session, proctor.id, mentee_id)
+    person = typed_usn_person(session, mentee)
+    if person is None:
+        raise HTTPException(status_code=409, detail=NO_TYPED_USN)
+    session.execute(delete(StudentUsn).where(StudentUsn.person_id == person.id))
+    session.commit()
+    return Response(status_code=204)
 
 
 class BlockOut(BaseModel):

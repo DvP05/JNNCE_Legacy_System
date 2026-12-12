@@ -9,10 +9,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
-from app.models import Person, ProctorMentee, StepStatus
+from app.models import Person, PersonContact, ProctorMentee, StepStatus
 from app.path.gap_radar import gap_radar
 from app.path.roadmap import last_path_update, list_steps, step_out
 from app.path.schemas import GapItem, GapRadarResult, RoadmapStepOut
@@ -36,6 +36,12 @@ class MenteeRow(BaseModel):
     steps_total: int | None = None
     last_updated: datetime | None = None
     last_discussed_at: datetime | None = None
+
+
+class StaffMenteeRow(MenteeRow):
+    """Staff lens only. Proctors never learn how a match was made."""
+
+    typed_usn_match: bool = False
 
 
 class MenteeDetail(BaseModel):
@@ -113,3 +119,32 @@ def own_mentee(session: Session, proctor_id: int, mentee_id: int) -> ProctorMent
 
 def mentee_detail(session: Session, mentee: ProctorMentee) -> MenteeDetail:
     return _build(session, mentee)
+
+
+def typed_usn_person(session: Session, mentee: ProctorMentee) -> Person | None:
+    """The sharing match, only if it came through a typed USN (no department contact)."""
+    person = sharing_person(session, mentee)
+    if person is None:
+        return None
+    if session.scalar(select(exists().where(PersonContact.person_id == person.id))):
+        return None
+    return person
+
+
+def staff_mentee_rows(
+    session: Session, proctor_id: int, filter: MenteeFilter | None = None
+) -> list[StaffMenteeRow]:
+    rows = mentee_rows(session, proctor_id, filter)
+    mentees = {
+        m.id: m
+        for m in session.scalars(
+            select(ProctorMentee).where(ProctorMentee.proctor_id == proctor_id)
+        )
+    }
+    return [
+        StaffMenteeRow(
+            **r.model_dump(),
+            typed_usn_match=r.shared and typed_usn_person(session, mentees[r.mentee_id]) is not None,
+        )
+        for r in rows
+    ]
