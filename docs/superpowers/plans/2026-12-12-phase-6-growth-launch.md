@@ -35,8 +35,8 @@
 - **Alumnus:** a person with an account who is claimed (or self-service), not claim-pending, in CSE, with `batch_year < current UTC year`.
 - **Current semester** of a student, from `batch_year` and today:
   - `years_left = batch_year − year`;
-  - Aug–Dec (odd term): `sem = 8 − 2·years_left − 1`;
-  - Jan–Jul (even term): `sem = 8 − 2·years_left`;
+  - Aug–Dec (odd term): `sem = 7 − 2·(batch_year − year − 1)`;
+  - Jan–Jul (even term): `sem = 8 − 2·(batch_year − year)`;
   - clamp to 1..8.
 - **First outcome:** the earliest event with kind in {job, higher_study, other_outcome}. Order by `coalesce(start_date, end_date)` ascending (nulls last), then `semester` ascending (nulls last), then `id`.
 - **Card eligibility:**
@@ -138,9 +138,9 @@ frontend/e2e/growth.spec.ts, docs/launch-check.md, docs/privacy.md, README.md, d
 
 ```python
 def test_current_semester_boundaries():
-    assert current_semester(2027, date(2026, 12, 10)) == 5
-    assert current_semester(2027, date(2026, 7, 31)) == 4
-    assert current_semester(2027, date(2026, 8, 1)) == 5
+    assert current_semester(2027, date(2026, 12, 10)) == 7
+    assert current_semester(2027, date(2026, 7, 31)) == 6
+    assert current_semester(2027, date(2026, 8, 1)) == 7
     assert current_semester(2026, date(2026, 3, 1)) == 8
     assert current_semester(2031, date(2026, 12, 1)) == 1  # clamp
     assert current_semester(2020, date(2026, 12, 1)) == 8  # clamp

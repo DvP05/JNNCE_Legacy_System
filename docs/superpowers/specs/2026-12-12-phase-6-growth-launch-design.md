@@ -121,10 +121,10 @@ Limit: at most 3 live (non-rejected) letters per author.
 
 **Current semester of a student:** derived from `batch_year` and today's date.
 - `years_left = batch_year - this_year`.
-- If the month is Aug–Dec the term is odd, so `sem = 8 - 2*years_left - 1`.
-- If the month is Jan–Jul the term is even, so `sem = 8 - 2*years_left`.
+- If the month is Aug–Dec the term is odd, so `sem = 7 - 2*(batch_year - year - 1)`.
+- If the month is Jan–Jul the term is even, so `sem = 8 - 2*(batch_year - year)`.
 - Clamp to 1–8.
-- Example: batch 2027 in Dec 2026 gives years_left 1, odd term, so sem 5.
+- Example: batch 2027 in Dec 2026 is sem 7; in Jul 2026 it is sem 6. (Ruling S1, 2026-12-12: corrected to the real VTU calendar.)
 
 **Who reads:** a signed-in student sees published letters for a role where `open_semester ≤` their current semester. The response gives each letter's body, open semester, author batch year, and author name only if the author is `public_campus` (otherwise "A CSE (Data Science) senior, Class of {year}"). Students see a teaser such as "2 letters open in Sem 6" for letters not yet open, with no body. Non-students and signed-out visitors see nothing, apart from the line "Seniors leave letters for juniors; sign in as a student to read them" on role pages.
 
