@@ -68,4 +68,12 @@ LOGIN_PER_IP = RateLimiter(settings.login_per_ip_per_hour, 3600)
 SEARCH_PER_IP = RateLimiter(settings.search_per_ip_per_minute, 60)
 CLAIM_PER_IP = RateLimiter(settings.claim_per_ip_per_10min, 600)
 VOUCH_PER_IP = RateLimiter(settings.vouch_per_ip_per_10min, 600)
-ALL_LIMITERS = [LOGIN_PER_EMAIL, LOGIN_PER_IP, SEARCH_PER_IP, CLAIM_PER_IP, VOUCH_PER_IP]
+CARD_PER_IP = RateLimiter(settings.card_per_ip_per_minute, 60)
+ALL_LIMITERS = [
+    LOGIN_PER_EMAIL,
+    LOGIN_PER_IP,
+    SEARCH_PER_IP,
+    CLAIM_PER_IP,
+    VOUCH_PER_IP,
+    CARD_PER_IP,
+]

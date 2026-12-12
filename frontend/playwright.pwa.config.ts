@@ -19,6 +19,7 @@ export default defineConfig({
         LOGIN_PER_EMAIL_PER_HOUR: "1000",
         LOGIN_PER_IP_PER_HOUR: "1000",
         SEARCH_PER_IP_PER_MINUTE: "1000",
+        CARD_PER_IP_PER_MINUTE: "1000",
         CLAIM_PER_IP_PER_10MIN: "1000",
         VOUCH_PER_IP_PER_10MIN: "1000",
       },
